@@ -28,16 +28,21 @@ type zyteClient struct {
 }
 
 // NewZyte returns a new zyte API client for web scraping.
-func NewZyte(apiURL, apiKey string, tracer trace.Tracer) *zyteClient {
+func NewZyte(apiURL, apiKey string, httpClient *http.Client, tracer trace.Tracer) *zyteClient {
 	auth := base64.StdEncoding.EncodeToString([]byte(apiKey + ":"))
+	timeout := 15 * time.Second
+
+	if httpClient == nil {
+		httpClient = &http.Client{
+			Timeout: timeout,
+		}
+	}
 
 	return &zyteClient{
 		apiURL:     apiURL,
 		authHeader: "Basic " + auth,
-		httpClient: &http.Client{
-			Timeout: 15 * time.Second,
-		},
-		tracer: tracer,
+		httpClient: httpClient,
+		tracer:     tracer,
 	}
 }
 

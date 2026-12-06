@@ -4,7 +4,254 @@
 
 package dbgen
 
+import (
+	"database/sql/driver"
+	"fmt"
+	"time"
+)
+
+type DocumentFormat string
+
+const (
+	DocumentFormatPdf  DocumentFormat = "pdf"
+	DocumentFormatPptx DocumentFormat = "pptx"
+)
+
+func (e *DocumentFormat) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = DocumentFormat(s)
+	case string:
+		*e = DocumentFormat(s)
+	default:
+		return fmt.Errorf("unsupported scan type for DocumentFormat: %T", src)
+	}
+	return nil
+}
+
+type NullDocumentFormat struct {
+	DocumentFormat DocumentFormat `json:"document_format"`
+	Valid          bool           `json:"valid"` // Valid is true if DocumentFormat is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullDocumentFormat) Scan(value interface{}) error {
+	if value == nil {
+		ns.DocumentFormat, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.DocumentFormat.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullDocumentFormat) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.DocumentFormat), nil
+}
+
+type DocumentStatus string
+
+const (
+	DocumentStatusPENDING DocumentStatus = "PENDING"
+	DocumentStatusREADY   DocumentStatus = "READY"
+	DocumentStatusDELETE  DocumentStatus = "DELETE"
+)
+
+func (e *DocumentStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = DocumentStatus(s)
+	case string:
+		*e = DocumentStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for DocumentStatus: %T", src)
+	}
+	return nil
+}
+
+type NullDocumentStatus struct {
+	DocumentStatus DocumentStatus `json:"document_status"`
+	Valid          bool           `json:"valid"` // Valid is true if DocumentStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullDocumentStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.DocumentStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.DocumentStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullDocumentStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.DocumentStatus), nil
+}
+
+type DocumentType string
+
+const (
+	DocumentTypeSchedule72h DocumentType = "schedule_72h"
+)
+
+func (e *DocumentType) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = DocumentType(s)
+	case string:
+		*e = DocumentType(s)
+	default:
+		return fmt.Errorf("unsupported scan type for DocumentType: %T", src)
+	}
+	return nil
+}
+
+type NullDocumentType struct {
+	DocumentType DocumentType `json:"document_type"`
+	Valid        bool         `json:"valid"` // Valid is true if DocumentType is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullDocumentType) Scan(value interface{}) error {
+	if value == nil {
+		ns.DocumentType, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.DocumentType.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullDocumentType) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.DocumentType), nil
+}
+
+type ReviewStatus string
+
+const (
+	ReviewStatusPENDING  ReviewStatus = "PENDING"
+	ReviewStatusAPPROVED ReviewStatus = "APPROVED"
+	ReviewStatusREJECTED ReviewStatus = "REJECTED"
+)
+
+func (e *ReviewStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ReviewStatus(s)
+	case string:
+		*e = ReviewStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ReviewStatus: %T", src)
+	}
+	return nil
+}
+
+type NullReviewStatus struct {
+	ReviewStatus ReviewStatus `json:"review_status"`
+	Valid        bool         `json:"valid"` // Valid is true if ReviewStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullReviewStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.ReviewStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ReviewStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullReviewStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ReviewStatus), nil
+}
+
+type TerminalReviewReason string
+
+const (
+	TerminalReviewReasonNEWTERMINAL TerminalReviewReason = "NEW_TERMINAL"
+	TerminalReviewReasonNAMECHANGE  TerminalReviewReason = "NAME_CHANGE"
+)
+
+func (e *TerminalReviewReason) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = TerminalReviewReason(s)
+	case string:
+		*e = TerminalReviewReason(s)
+	default:
+		return fmt.Errorf("unsupported scan type for TerminalReviewReason: %T", src)
+	}
+	return nil
+}
+
+type NullTerminalReviewReason struct {
+	TerminalReviewReason TerminalReviewReason `json:"terminal_review_reason"`
+	Valid                bool                 `json:"valid"` // Valid is true if TerminalReviewReason is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullTerminalReviewReason) Scan(value interface{}) error {
+	if value == nil {
+		ns.TerminalReviewReason, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.TerminalReviewReason.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullTerminalReviewReason) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.TerminalReviewReason), nil
+}
+
 type DiscoveredTerminal struct {
 	ID  int64  `json:"id"`
 	Url string `json:"url"`
+}
+
+type Terminal struct {
+	ID            int32     `json:"id"`
+	Name          string    `json:"name"`
+	PageUrl       string    `json:"page_url"`
+	LastUpdateAt  time.Time `json:"last_update_at"`
+	LastCheckedAt time.Time `json:"last_checked_at"`
+}
+
+type TerminalDocument struct {
+	ID           int32          `json:"id"`
+	TerminalID   int32          `json:"terminal_id"`
+	Type         DocumentType   `json:"type"`
+	Format       DocumentFormat `json:"format"`
+	SourceUrl    string         `json:"source_url"`
+	Hash         string         `json:"hash"`
+	ArchiveUrl   *string        `json:"archive_url"`
+	DiscoveredAt time.Time      `json:"discovered_at"`
+	Status       DocumentStatus `json:"status"`
+}
+
+type TerminalReview struct {
+	ID              int32                `json:"id"`
+	TerminalID      int32                `json:"terminal_id"`
+	Reason          TerminalReviewReason `json:"reason"`
+	ProposedChanges []byte               `json:"proposed_changes"`
+	Status          ReviewStatus         `json:"status"`
+	CreatedAt       time.Time            `json:"created_at"`
+	UpdatedAt       time.Time            `json:"updated_at"`
 }

@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"golang.org/x/net/html"
+
+	"github.com/alexchristy/SpaceATracker/internal/match"
 )
 
 var terminalURLTargets = []string{
@@ -46,22 +48,6 @@ func parseTerminalURLs(r io.Reader) ([]*url.URL, error) {
 	return links, nil
 }
 
-// Returns whether a string contains any of the targets case insenstive
-func containsAny(input string, targets []string) bool {
-	if input == "" || len(targets) == 0 {
-		return false
-	}
-
-	lowerInput := strings.ToLower(input)
-	for _, target := range targets {
-		if strings.Contains(lowerInput, target) {
-			return true
-		}
-	}
-
-	return false
-}
-
 func tokenizeAndExtractTerminalLinks(r io.Reader, seen map[string]bool, links *[]*url.URL) error {
 	z := html.NewTokenizer(r)
 
@@ -87,12 +73,12 @@ func tokenizeAndExtractTerminalLinks(r io.Reader, seen map[string]bool, links *[
 					}
 
 					// Contains non-terminal string
-					if containsAny(attr.Val, nonTerminalExclusions) {
+					if match.Any(attr.Val, nonTerminalExclusions) {
 						continue
 					}
 
 					// Contains key terminal strings
-					if !containsAny(attr.Val, terminalURLTargets) {
+					if !match.Any(attr.Val, terminalURLTargets) {
 						continue
 					}
 

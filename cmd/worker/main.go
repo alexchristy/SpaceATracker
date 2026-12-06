@@ -11,24 +11,19 @@ import (
 	"syscall"
 	"time"
 
-	"go.opentelemetry.io/otel"
-
-	"go.opentelemetry.io/otel/sdk/resource"
-	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-	"go.opentelemetry.io/otel/trace"
-
-	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
-
 	"github.com/alexchristy/SpaceATracker/internal/client"
 	"github.com/alexchristy/SpaceATracker/internal/config"
 	"github.com/alexchristy/SpaceATracker/internal/discovery"
+	"github.com/alexchristy/SpaceATracker/internal/scraper"
 	"github.com/alexchristy/SpaceATracker/internal/store"
+	"github.com/alexchristy/SpaceATracker/internal/telemetry"
 	"github.com/alexchristy/SpaceATracker/internal/worker"
 )
 
 func main() {
-	logger := setupLogger()
-	logger.Info("logger configured")
+	logger := setupLogger(nil)
+	slog.SetDefault(logger)
+	logger.Info("bootstrap logger initialized")
 
 	if err := run(logger); err != nil {
 		logger.Error("fatal worker execution error", slog.Any("error", err))
@@ -42,47 +37,78 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("configure environment: %w", err)
 	}
-	logger.Info("loaded config",
-		slog.String("terminalIndexUrl", cfg.TerminalIndexURL),
-		slog.Duration("discoveryInterval", cfg.DiscoveryInterval),
-	)
 
-	// Initialize context
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	// Configure telemetry
-	tracer, shutdownTelemetry, err := setupOpenTelemetry(ctx)
+	tel, err := telemetry.Setup(ctx, ServiceScope)
 	if err != nil {
-		return fmt.Errorf("configure telemetry: %w", err)
+		return fmt.Errorf("setup telemetry: %w", err)
 	}
 	defer func() {
-		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer shutdownCancel()
-		if err = shutdownTelemetry(shutdownCtx); err != nil {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if err := tel.Shutdown(shutdownCtx); err != nil {
 			logger.Error("failed to shutdown telemetry", slog.Any("error", err))
 		}
 	}()
+
+	// Reconfigure logger with OTel connection
+	logger = setupLogger(tel.LoggerProvider)
+	slog.SetDefault(logger)
+
+	logger.InfoContext(
+		ctx, "telemetry and logging configured",
+		slog.String("terminal_index_url", cfg.TerminalIndexURL),
+		slog.Duration("discovery_interval", cfg.DiscoveryInterval),
+		slog.Duration("scraper_interval", cfg.ScraperInterval),
+	)
 
 	// Connect to database
 	pool, err := store.NewPostgresPool(ctx, cfg.DatabaseURI)
 	if err != nil {
 		return fmt.Errorf("initialize database: %w", err)
 	}
-	db := store.NewPostgresAdapter(pool, tracer)
+	db := store.NewPostgresAdapter(pool, tel.Tracer)
+
+	// Create a retryable http transport for 3rd party clients
+	httpCfg := client.DefaultResilientClientConfig()
+	resilientHttpClient := client.NewResilientClient(
+		httpCfg,
+		nil,
+	)
 
 	// Connect to scraper API
-	scraperClient := client.NewZyte(client.ZyteApiURL, cfg.ScraperApiKey, tracer)
+	scraperClient := client.NewZyte(
+		client.ZyteApiURL,
+		cfg.ScraperApiKey,
+		resilientHttpClient,
+		tel.Tracer,
+	)
+
+	// Configure S3 client
+	s3Client, err := client.NewS3(
+		ctx,
+		tel.Tracer,
+		client.S3ClientConfig{
+			BaseEndpoint: cfg.AWSEndpointURLS3,
+			Region:       cfg.AWSRegion,
+		},
+	)
+	if err != nil {
+		return fmt.Errorf("initialize s3 client: %w", err)
+	}
 
 	// Initialize wait group
 	var wg sync.WaitGroup
 
 	// Service: Terminal Disovery
-	discoveryLogger := logger.With(slog.String("worker", "discovery"))
+	discoveryLogger := logger.With(slog.String("worker", discovery.ServiceName))
 	discoverySvc := discovery.NewService(
 		db,
 		scraperClient,
-		tracer,
+		tel.Tracer,
 		discoveryLogger,
 	)
 	discoveryWorkerCfg := worker.TimedWorkerConfig{
@@ -98,6 +124,45 @@ func run(logger *slog.Logger) error {
 	go func() {
 		defer wg.Done()
 		discoveryWorker.Run(ctx)
+	}()
+
+	// Service: Terminal Scraping
+	scraperLogger := logger.With(slog.String("worker", scraper.ServiceName))
+	scraperTiming := scraper.ScraperTimingCfg{
+		MaxStartJitter:     cfg.ScraperMaxJitter,
+		BaselineInterval:   cfg.ScraperInterval,
+		BurstInterval:      cfg.ScraperBurstInterval,
+		BurstBackoffFactor: cfg.ScraperBurstBackoffFactor,
+	}
+	scraperSvc, err := scraper.NewService(
+		&scraper.ScraperSvcCfg{
+			Store:      db,
+			Scraper:    scraperClient,
+			S3Client:   s3Client,
+			BucketName: cfg.BucketName,
+			TimingCfg:  scraperTiming,
+			Tracer:     tel.Tracer,
+			Meter:      tel.Meter,
+			Logger:     scraperLogger,
+		},
+	)
+	if err != nil {
+		return fmt.Errorf("initialize scraper service: %w", err)
+	}
+
+	scraperWorkerCfg := worker.TimedWorkerConfig{
+		Logger:   scraperLogger,
+		Interval: cfg.ScraperInterval,
+		Task: func(workerCtx context.Context) error {
+			return scraperSvc.Execute(workerCtx)
+		},
+	}
+
+	scraperWorker := worker.NewTimedWorker(scraperWorkerCfg)
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		scraperWorker.Run(ctx)
 	}()
 
 	// Block until canceled by OS
@@ -125,16 +190,6 @@ func run(logger *slog.Logger) error {
 	return nil
 }
 
-func setupLogger() *slog.Logger {
-	// Initialize logging
-	opts := &slog.HandlerOptions{
-		Level: slog.LevelInfo,
-	}
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, opts))
-	slog.SetDefault(logger)
-	return logger
-}
-
 func loadEnv() (config.Config, error) {
 	// Load config
 	cfg, err := config.Load()
@@ -143,39 +198,4 @@ func loadEnv() (config.Config, error) {
 	}
 
 	return cfg, nil
-}
-
-func setupOpenTelemetry(ctx context.Context) (trace.Tracer, func(context.Context) error, error) {
-	// Env vars
-	res, err := resource.New(
-		ctx,
-		resource.WithFromEnv(),
-		resource.WithTelemetrySDK(),
-	)
-	if err != nil {
-		return nil, nil, fmt.Errorf("create telemetry resource: %w", err)
-	}
-
-	// Configure traces
-	traceExporter, err := otlptracehttp.New(ctx)
-	if err != nil {
-		return nil, nil, fmt.Errorf("create telemetry trace exporter: %w", err)
-	}
-	tracerProvider := sdktrace.NewTracerProvider(
-		sdktrace.WithResource(res),
-		sdktrace.WithBatcher(traceExporter),
-	)
-	otel.SetTracerProvider(tracerProvider)
-
-	// Extract instrument
-	tracer := tracerProvider.Tracer("github.com/alexchristy/SpaceATracker")
-
-	shutdown := func(shutdownCtx context.Context) error {
-		if err := tracerProvider.Shutdown(shutdownCtx); err != nil {
-			return fmt.Errorf("shutdown telemetry provider: %w", err)
-		}
-		return nil
-	}
-
-	return tracer, shutdown, nil
 }

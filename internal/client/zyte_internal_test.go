@@ -15,7 +15,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 
-	"github.com/alexchristy/SpaceATracker/internal/telemetrytest"
+	"github.com/alexchristy/SpaceATracker/internal/telemetry/telemetrytest"
 )
 
 func TestZyte_Get_Success(t *testing.T) {
@@ -53,7 +53,12 @@ func TestZyte_Get_Success(t *testing.T) {
 	defer ts.Close()
 
 	recorder, tracer := telemetrytest.SetupTracer(t)
-	client := NewZyte(ts.URL, fakeApiToken, tracer)
+	httpCfg := DefaultResilientClientConfig()
+	resilientHttpClient := NewResilientClient(
+		httpCfg,
+		nil,
+	)
+	client := NewZyte(ts.URL, fakeApiToken, resilientHttpClient, tracer)
 
 	got, err := client.Get(context.Background(), "https://fake.url")
 	if err != nil {
@@ -170,7 +175,12 @@ func TestZyte_Get_Error(t *testing.T) {
 
 			recorder, tracer := telemetrytest.SetupTracer(t)
 
-			client := NewZyte(ts.URL, "fakeApiToken", tracer)
+			httpCfg := DefaultResilientClientConfig()
+			resilientHttpClient := NewResilientClient(
+				httpCfg,
+				nil,
+			)
+			client := NewZyte(ts.URL, "fakeApiToken", resilientHttpClient, tracer)
 			ctx, cancel := context.WithTimeout(context.Background(), tt.ctxTimeout)
 			defer cancel()
 

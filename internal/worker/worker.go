@@ -3,6 +3,7 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 )
@@ -31,35 +32,30 @@ func NewTimedWorker(cfg TimedWorkerConfig) *TimedWorker {
 
 // Run coordinates execution of the timed worker first on startup and then on the defined interval.
 func (w *TimedWorker) Run(ctx context.Context) {
-	ticker := time.NewTicker(w.cfg.Interval)
-	defer ticker.Stop()
-
-	consecutiveErrors := 0
-
 	w.cfg.Logger.InfoContext(ctx, "starting timed worker execution loop")
 
-	// Fail fast if context is dead before startup
-	if err := ctx.Err(); err != nil {
-		w.cfg.Logger.InfoContext(ctx, "timed worker aborted before startup", slog.Any("error", err))
-		return
-	}
+	// Run initially
+	timer := time.NewTimer(0)
+	defer timer.Stop()
 
-	// Run it once on startup and exit early if there is an error
-	if err := w.cfg.Task(ctx); err != nil {
-		w.cfg.Logger.ErrorContext(ctx, "timed worker failed on startup", slog.Any("error", err))
-		return
-	}
+	nextWindow := time.Now()
+	consecutiveErrors := 0
 
-	// Run on timer
 	for {
 		select {
 		case <-ctx.Done():
 			w.cfg.Logger.InfoContext(ctx, "timed worker shutting down cleanly")
 			return
 
-		case <-ticker.C:
-			if err := w.cfg.Task(ctx); err != nil {
-				w.cfg.Logger.WarnContext(ctx, "timed worker failed on timed execution", slog.Any("error", err))
+		case <-timer.C:
+			nextWindow = nextWindow.Add(w.cfg.Interval)
+
+			cycleCtx, cancel := context.WithDeadline(ctx, nextWindow)
+			err := w.cfg.Task(cycleCtx)
+			cancel()
+
+			if err != nil && !errors.Is(err, context.Canceled) {
+				w.cfg.Logger.WarnContext(ctx, "timed worker cycle failed", slog.Any("error", err))
 				consecutiveErrors++
 			} else {
 				// Reset counter on a successful run
@@ -70,6 +66,20 @@ func (w *TimedWorker) Run(ctx context.Context) {
 				w.cfg.Logger.ErrorContext(ctx, "timed worker exceeded consecutive error threshold")
 				return
 			}
+
+			const minCooldown = 2 * time.Minute
+
+			// Sleep for remainder of the baseline interval
+			sleepDuration := time.Until(nextWindow)
+			if sleepDuration <= 0 {
+				w.cfg.Logger.WarnContext(ctx, "timed worker overran cycle executing next run after minimum cooldown",
+					slog.Duration("min_cooldown", minCooldown),
+				)
+				nextWindow = time.Now().Add(w.cfg.Interval)
+				sleepDuration = minCooldown
+			}
+
+			timer.Reset(sleepDuration)
 		}
 	}
 }

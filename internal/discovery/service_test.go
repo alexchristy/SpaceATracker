@@ -9,7 +9,7 @@ import (
 	"go.opentelemetry.io/otel/codes"
 
 	"github.com/alexchristy/SpaceATracker/internal/discovery"
-	"github.com/alexchristy/SpaceATracker/internal/telemetrytest"
+	"github.com/alexchristy/SpaceATracker/internal/telemetry/telemetrytest"
 )
 
 type AlwaysStores struct{}
@@ -66,7 +66,7 @@ func TestExecute_Success(t *testing.T) {
 	span := spans[0]
 
 	// Assert span name
-	if got, want := span.Name(), discovery.DiscoveryServiceName+".Execute"; got != want {
+	if got, want := span.Name(), discovery.ServiceName+".Execute"; got != want {
 		t.Errorf("Execute() span name %q, want %q", got, want)
 	}
 
@@ -144,7 +144,7 @@ func TestExecute_Error(t *testing.T) {
 			span := spans[0]
 
 			// Assert span name
-			if got, want := span.Name(), discovery.DiscoveryServiceName+".Execute"; got != want {
+			if got, want := span.Name(), discovery.ServiceName+".Execute"; got != want {
 				t.Errorf("Execute() span name %q, want %q", got, want)
 			}
 

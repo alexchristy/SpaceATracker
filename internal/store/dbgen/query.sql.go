@@ -4,3 +4,135 @@
 // source: query.sql
 
 package dbgen
+
+import (
+	"context"
+	"time"
+)
+
+const getTerminalURLs = `-- name: GetTerminalURLs :many
+SELECT url
+FROM discovered_terminals
+`
+
+func (q *Queries) GetTerminalURLs(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, getTerminalURLs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var url string
+		if err := rows.Scan(&url); err != nil {
+			return nil, err
+		}
+		items = append(items, url)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const insertDocumentIfAbsent = `-- name: InsertDocumentIfAbsent :one
+INSERT INTO terminal_documents (terminal_id, type, format, source_url, hash)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (hash) DO NOTHING
+RETURNING id, discovered_at
+`
+
+type InsertDocumentIfAbsentParams struct {
+	TerminalID int32          `json:"terminal_id"`
+	Type       DocumentType   `json:"type"`
+	Format     DocumentFormat `json:"format"`
+	SourceUrl  string         `json:"source_url"`
+	Hash       string         `json:"hash"`
+}
+
+type InsertDocumentIfAbsentRow struct {
+	ID           int32     `json:"id"`
+	DiscoveredAt time.Time `json:"discovered_at"`
+}
+
+func (q *Queries) InsertDocumentIfAbsent(ctx context.Context, arg InsertDocumentIfAbsentParams) (InsertDocumentIfAbsentRow, error) {
+	row := q.db.QueryRow(ctx, insertDocumentIfAbsent,
+		arg.TerminalID,
+		arg.Type,
+		arg.Format,
+		arg.SourceUrl,
+		arg.Hash,
+	)
+	var i InsertDocumentIfAbsentRow
+	err := row.Scan(&i.ID, &i.DiscoveredAt)
+	return i, err
+}
+
+const setDocumentReady = `-- name: SetDocumentReady :execrows
+UPDATE terminal_documents
+SET 
+	archive_url = $2,
+	status = 'READY'
+WHERE id = $1 AND STATUS = 'PENDING'
+`
+
+type SetDocumentReadyParams struct {
+	ID         int32   `json:"id"`
+	ArchiveUrl *string `json:"archive_url"`
+}
+
+func (q *Queries) SetDocumentReady(ctx context.Context, arg SetDocumentReadyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setDocumentReady, arg.ID, arg.ArchiveUrl)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const upsertTerminal = `-- name: UpsertTerminal :one
+INSERT INTO terminals (name, page_url)
+VALUES ($1, $2)
+ON CONFLICT (page_url) DO UPDATE
+SET last_checked_at = NOW()
+RETURNING id, name AS current_name, (xmax = 0)::boolean AS is_new
+`
+
+type UpsertTerminalParams struct {
+	Name    string `json:"name"`
+	PageUrl string `json:"page_url"`
+}
+
+type UpsertTerminalRow struct {
+	ID          int32  `json:"id"`
+	CurrentName string `json:"current_name"`
+	IsNew       bool   `json:"is_new"`
+}
+
+func (q *Queries) UpsertTerminal(ctx context.Context, arg UpsertTerminalParams) (UpsertTerminalRow, error) {
+	row := q.db.QueryRow(ctx, upsertTerminal, arg.Name, arg.PageUrl)
+	var i UpsertTerminalRow
+	err := row.Scan(&i.ID, &i.CurrentName, &i.IsNew)
+	return i, err
+}
+
+const upsertTerminalReview = `-- name: UpsertTerminalReview :exec
+INSERT INTO terminal_reviews (terminal_id, reason, proposed_changes, status)
+VALUES ($1, $2, $3, 'PENDING')
+ON CONFLICT (terminal_id) WHERE status = 'PENDING'
+DO UPDATE SET
+	--- Explicitly overwriting old reviews so human reviews focus on latest update
+	reason = EXCLUDED.reason,
+	proposed_changes = EXCLUDED.proposed_changes,
+	updated_at = NOW()
+`
+
+type UpsertTerminalReviewParams struct {
+	TerminalID      int32                `json:"terminal_id"`
+	Reason          TerminalReviewReason `json:"reason"`
+	ProposedChanges []byte               `json:"proposed_changes"`
+}
+
+func (q *Queries) UpsertTerminalReview(ctx context.Context, arg UpsertTerminalReviewParams) error {
+	_, err := q.db.Exec(ctx, upsertTerminalReview, arg.TerminalID, arg.Reason, arg.ProposedChanges)
+	return err
+}

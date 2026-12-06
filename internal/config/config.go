@@ -2,6 +2,7 @@
 package config
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/caarlos0/env/v11"
@@ -13,9 +14,16 @@ type Config struct {
 	DatabaseURI      string `env:"DATABASE_URI,required,notEmpty"`
 	TerminalIndexURL string `env:"TERMINAL_INDEX_URL,required,notEmpty"`
 	ScraperApiKey    string `env:"SCRAPER_API_KEY,required,notEmpty"`
+	AWSEndpointURLS3 string `env:"AWS_ENDPOINT_URL_S3,required,notEmpty"`
+	BucketName       string `env:"BUCKET_NAME,required,notEmpty"`
 
 	// Optional
-	DiscoveryInterval time.Duration `env:"DISCOVERY_INTERVAL" envDefault:"1h"`
+	DiscoveryInterval         time.Duration `env:"DISCOVERY_INTERVAL" envDefault:"1h"`
+	ScraperInterval           time.Duration `env:"SCRAPER_INTERVAL" envDefault:"1h"`
+	ScraperBurstInterval      time.Duration `env:"SCRAPER_BURST_INTERVAL" envDefault:"10m"`
+	ScraperMaxJitter          time.Duration `env:"SCRAPER_MAX_JITTER" envDefault:"120s"`
+	ScraperBurstBackoffFactor float64       `env:"SCRAPER_BURST_BACKOFF_FACTOR" envDefault:"1.2"`
+	AWSRegion                 string        `env:"AWS_REGION" envDefault:"auto"`
 }
 
 // Load configured environment variables.
@@ -34,5 +42,21 @@ func parse(opts *env.Options) (Config, error) {
 		return Config{}, err
 	}
 
+	if err := validate(cfg); err != nil {
+		return Config{}, err
+	}
+
 	return cfg, nil
+}
+
+func validate(cfg Config) error {
+	if (cfg.ScraperBurstInterval + cfg.ScraperMaxJitter) >= cfg.ScraperInterval {
+		return fmt.Errorf("scraper burst interval %s and scraper max jitter %s must be less than the scraper interval %s", cfg.ScraperBurstInterval, cfg.ScraperMaxJitter, cfg.ScraperInterval)
+	}
+
+	if cfg.ScraperBurstBackoffFactor <= 1 {
+		return fmt.Errorf("scraper burst backoff factor must be greater than 1")
+	}
+
+	return nil
 }

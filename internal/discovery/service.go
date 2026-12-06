@@ -12,8 +12,8 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// DiscoveryServiceName is the canonical name of the discovery service in logging and telemetry spans.
-const DiscoveryServiceName = "discovery"
+// ServiceName is the canonical name of the discovery service in logging and telemetry spans.
+const ServiceName = "discovery"
 
 // Store defines the persistence contract for discovered terminals.
 type Store interface {
@@ -46,7 +46,7 @@ func NewService(store Store, scraper Scraper, tracer trace.Tracer, logger *slog.
 // Execute fetches targetURL, discovers active Space-A terminals, and saves normalized results.
 func (s *Service) Execute(ctx context.Context, targetURL string) (err error) {
 	// Start telemetry trace
-	ctx, span := s.tracer.Start(ctx, DiscoveryServiceName+".Execute")
+	ctx, span := s.tracer.Start(ctx, ServiceName+".Execute")
 	defer func() {
 		if err != nil {
 			span.RecordError(err)
@@ -82,7 +82,8 @@ func (s *Service) Execute(ctx context.Context, targetURL string) (err error) {
 	// Generally about 65 terminals
 	normalizedURLs := make([]string, 0, 65)
 	for _, terminalURL := range terminalURLs {
-		normalizedURLs = append(normalizedURLs, urlNormalizer.Normalize(terminalURL))
+		normalizedURL := urlNormalizer.Normalize(terminalURL)
+		normalizedURLs = append(normalizedURLs, normalizedURL.String())
 	}
 
 	// Store discovered terminals

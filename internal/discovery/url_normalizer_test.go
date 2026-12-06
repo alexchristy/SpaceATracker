@@ -4,6 +4,8 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
+
 	"github.com/alexchristy/SpaceATracker/internal/discovery"
 )
 
@@ -123,8 +125,13 @@ func TestNormalize_Success(t *testing.T) {
 
 			got := n.Normalize(parsedTarget)
 
-			if got != tt.want {
-				t.Errorf("Normalize(%v) = %v, want %v", tt.target, got, tt.want)
+			parsedWant, err := url.Parse(tt.want)
+			if err != nil {
+				t.Fatalf("parse test want URL: %v", err)
+			}
+
+			if diff := cmp.Diff(parsedWant, got); diff != "" {
+				t.Errorf("Normalize(%v) mismatch:\n %s", tt.target, diff)
 			}
 		})
 	}
