@@ -8,16 +8,21 @@ import (
 	"io"
 )
 
+// DocumentType identifies the category of a terminal schedule document.
 type DocumentType string
 
+// Supported terminal document types.
 const (
 	DocumentTypeSchedule72h DocumentType = "schedule_72h"
 )
 
+// DocumentFormat identifies the file format of a scraped terminal document.
 type DocumentFormat string
 
+// ErrUnknownFormat is returned when a document does not match any supported format signature.
 var ErrUnknownFormat = errors.New("unknown document format")
 
+// Supported terminal document file formats.
 const (
 	DocumentFormatPdf  DocumentFormat = "pdf"
 	DocumentFormatPptx DocumentFormat = "pptx"
@@ -35,6 +40,8 @@ var signatures = []signature{
 
 const maxSignatureLength = 8
 
+// MatchDocFormat inspects the leading magic bytes of r and returns the matching DocumentFormat,
+// or ErrUnknownFormat if none matches.
 func MatchDocFormat(r io.Reader) (DocumentFormat, error) {
 	var header [maxSignatureLength]byte
 

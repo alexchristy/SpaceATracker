@@ -42,14 +42,14 @@ func parse(opts *env.Options) (Config, error) {
 		return Config{}, err
 	}
 
-	if err := validate(cfg); err != nil {
+	if err := validate(&cfg); err != nil {
 		return Config{}, err
 	}
 
 	return cfg, nil
 }
 
-func validate(cfg Config) error {
+func validate(cfg *Config) error {
 	if (cfg.ScraperBurstInterval + cfg.ScraperMaxJitter) >= cfg.ScraperInterval {
 		return fmt.Errorf("scraper burst interval %s and scraper max jitter %s must be less than the scraper interval %s", cfg.ScraperBurstInterval, cfg.ScraperMaxJitter, cfg.ScraperInterval)
 	}

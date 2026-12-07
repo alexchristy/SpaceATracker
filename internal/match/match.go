@@ -1,3 +1,4 @@
+// Package match provides string matching helpers.
 package match
 
 import (
@@ -5,7 +6,7 @@ import (
 	"strings"
 )
 
-// Returns whether a string contains any of the targets case insenstive
+// Any reports whether input contains any of targets, matching case-insensitively.
 func Any(input string, targets []string) bool {
 	if input == "" || len(targets) == 0 {
 		return false
@@ -18,6 +19,7 @@ func Any(input string, targets []string) bool {
 	})
 }
 
+// AnySuffix reports whether input ends with any of targets, matching case-insensitively.
 func AnySuffix(input string, targets []string) bool {
 	if input == "" || len(targets) == 0 {
 		return false
@@ -30,6 +32,7 @@ func AnySuffix(input string, targets []string) bool {
 	})
 }
 
+// DelimitedToken reports whether identifier contains targetToken as an exact token separated by delimiter.
 func DelimitedToken(identifier, targetToken, delimiter string) bool {
 	tokens := strings.Split(identifier, delimiter)
 	for _, token := range tokens {

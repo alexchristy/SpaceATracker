@@ -39,6 +39,8 @@ go.work.sum
 
 # Misc files
 .DS_Store
+*.swp
+*.swo
 
 # Editor/IDE
 # .idea/

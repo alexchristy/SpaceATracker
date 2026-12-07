@@ -180,6 +180,96 @@ func Test_parse(t *testing.T) {
 			},
 			wantErr: true,
 		},
+		{
+			name: "burst interval plus jitter equals scraper interval",
+			mutate: func(opts *env.Options) {
+				opts.Environment["SCRAPER_INTERVAL"] = "10m"
+				opts.Environment["SCRAPER_BURST_INTERVAL"] = "8m"
+				opts.Environment["SCRAPER_MAX_JITTER"] = "2m"
+			},
+			wantErr: true,
+		},
+		{
+			name: "burst interval plus jitter exceeds scraper interval",
+			mutate: func(opts *env.Options) {
+				opts.Environment["SCRAPER_INTERVAL"] = "10m"
+				opts.Environment["SCRAPER_BURST_INTERVAL"] = "8m"
+				opts.Environment["SCRAPER_MAX_JITTER"] = "5m"
+			},
+			wantErr: true,
+		},
+		{
+			name: "burst interval alone exceeds scraper interval",
+			mutate: func(opts *env.Options) {
+				opts.Environment["SCRAPER_INTERVAL"] = "5m"
+				opts.Environment["SCRAPER_BURST_INTERVAL"] = "6m"
+				opts.Environment["SCRAPER_MAX_JITTER"] = "0s"
+			},
+			wantErr: true,
+		},
+		{
+			name: "burst interval plus jitter just below scraper interval",
+			mutate: func(opts *env.Options) {
+				opts.Environment["SCRAPER_INTERVAL"] = "10m"
+				opts.Environment["SCRAPER_BURST_INTERVAL"] = "8m"
+				opts.Environment["SCRAPER_MAX_JITTER"] = "1m59s"
+			},
+			wantErr: false,
+			validate: func(t *testing.T, cfg Config) {
+				t.Helper()
+				if cfg.ScraperInterval != 10*time.Minute {
+					t.Errorf("ScraperInterval = %v, want %v", cfg.ScraperInterval, 10*time.Minute)
+				}
+				if cfg.ScraperBurstInterval != 8*time.Minute {
+					t.Errorf("ScraperBurstInterval = %v, want %v", cfg.ScraperBurstInterval, 8*time.Minute)
+				}
+				if cfg.ScraperMaxJitter != time.Minute+59*time.Second {
+					t.Errorf("ScraperMaxJitter = %v, want %v", cfg.ScraperMaxJitter, time.Minute+59*time.Second)
+				}
+			},
+		},
+		{
+			name: "burst backoff factor equals one",
+			mutate: func(opts *env.Options) {
+				opts.Environment["SCRAPER_BURST_BACKOFF_FACTOR"] = "1"
+			},
+			wantErr: true,
+		},
+		{
+			name: "burst backoff factor less than one",
+			mutate: func(opts *env.Options) {
+				opts.Environment["SCRAPER_BURST_BACKOFF_FACTOR"] = "0.5"
+			},
+			wantErr: true,
+		},
+		{
+			name: "burst backoff factor is zero",
+			mutate: func(opts *env.Options) {
+				opts.Environment["SCRAPER_BURST_BACKOFF_FACTOR"] = "0"
+			},
+			wantErr: true,
+		},
+		{
+			name: "burst backoff factor is negative",
+			mutate: func(opts *env.Options) {
+				opts.Environment["SCRAPER_BURST_BACKOFF_FACTOR"] = "-1.5"
+			},
+			wantErr: true,
+		},
+		{
+			name: "burst backoff factor just above one",
+			mutate: func(opts *env.Options) {
+				opts.Environment["SCRAPER_BURST_BACKOFF_FACTOR"] = "1.01"
+			},
+			wantErr: false,
+			validate: func(t *testing.T, cfg Config) {
+				t.Helper()
+				const want = 1.01
+				if cfg.ScraperBurstBackoffFactor != want {
+					t.Errorf("ScraperBurstBackoffFactor = %v, want %v", cfg.ScraperBurstBackoffFactor, want)
+				}
+			},
+		},
 	}
 
 	for _, tc := range tests {
@@ -193,6 +283,10 @@ func Test_parse(t *testing.T) {
 			cfg, err := parse(&opts)
 			if (err != nil) != tc.wantErr {
 				t.Errorf("parse() error = %v, wantErr %v", err, tc.wantErr)
+			}
+
+			if tc.wantErr && err != nil && cfg != (Config{}) {
+				t.Errorf("parse() = %+v, want zero Config on error", cfg)
 			}
 
 			// Check data state
