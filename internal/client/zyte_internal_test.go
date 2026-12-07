@@ -21,7 +21,7 @@ import (
 func TestZyte_Get_Success(t *testing.T) {
 	t.Parallel()
 
-	fakeApiToken := "fakeApiToken"
+	fakeAPIToken := "fakeApiToken"
 	wantResponseBody := []byte("This is not real HTML")
 
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -32,7 +32,7 @@ func TestZyte_Get_Success(t *testing.T) {
 		}
 
 		// Zyte API requires the trailing colon
-		want := fmt.Sprintf("Basic %s:", fakeApiToken)
+		want := fmt.Sprintf("Basic %s:", fakeAPIToken)
 
 		authHeader := r.Header.Get("Authorization")
 		splitHeader := strings.Split(authHeader, " ")
@@ -54,11 +54,11 @@ func TestZyte_Get_Success(t *testing.T) {
 
 	recorder, tracer := telemetrytest.SetupTracer(t)
 	httpCfg := DefaultResilientClientConfig()
-	resilientHttpClient := NewResilientClient(
+	resilientHTTPClient := NewResilientClient(
 		httpCfg,
 		nil,
 	)
-	client := NewZyte(ts.URL, fakeApiToken, resilientHttpClient, tracer)
+	client := NewZyte(ts.URL, fakeAPIToken, resilientHTTPClient, tracer)
 
 	got, err := client.Get(context.Background(), "https://fake.url")
 	if err != nil {
@@ -176,11 +176,11 @@ func TestZyte_Get_Error(t *testing.T) {
 			recorder, tracer := telemetrytest.SetupTracer(t)
 
 			httpCfg := DefaultResilientClientConfig()
-			resilientHttpClient := NewResilientClient(
+			resilientHTTPClient := NewResilientClient(
 				httpCfg,
 				nil,
 			)
-			client := NewZyte(ts.URL, "fakeApiToken", resilientHttpClient, tracer)
+			client := NewZyte(ts.URL, "fakeApiToken", resilientHTTPClient, tracer)
 			ctx, cancel := context.WithTimeout(context.Background(), tt.ctxTimeout)
 			defer cancel()
 

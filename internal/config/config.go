@@ -13,7 +13,7 @@ type Config struct {
 	// Required
 	DatabaseURI      string `env:"DATABASE_URI,required,notEmpty"`
 	TerminalIndexURL string `env:"TERMINAL_INDEX_URL,required,notEmpty"`
-	ScraperApiKey    string `env:"SCRAPER_API_KEY,required,notEmpty"`
+	ScraperAPIKey    string `env:"SCRAPER_API_KEY,required,notEmpty"`
 	AWSEndpointURLS3 string `env:"AWS_ENDPOINT_URL_S3,required,notEmpty"`
 	BucketName       string `env:"BUCKET_NAME,required,notEmpty"`
 

@@ -74,16 +74,16 @@ func run(logger *slog.Logger) error {
 
 	// Create a retryable http transport for 3rd party clients
 	httpCfg := client.DefaultResilientClientConfig()
-	resilientHttpClient := client.NewResilientClient(
+	resilientHTTPClient := client.NewResilientClient(
 		httpCfg,
 		nil,
 	)
 
 	// Connect to scraper API
 	scraperClient := client.NewZyte(
-		client.ZyteApiURL,
-		cfg.ScraperApiKey,
-		resilientHttpClient,
+		client.ZyteAPIURL,
+		cfg.ScraperAPIKey,
+		resilientHTTPClient,
 		tel.Tracer,
 	)
 

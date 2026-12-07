@@ -20,7 +20,7 @@ import (
 	"go.opentelemetry.io/otel/codes"
 
 	"github.com/alexchristy/SpaceATracker/internal/store"
-	"github.com/alexchristy/SpaceATracker/internal/telemetrytest"
+	"github.com/alexchristy/SpaceATracker/internal/telemetry/telemetrytest"
 )
 
 var (

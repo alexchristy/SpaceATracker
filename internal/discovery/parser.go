@@ -24,7 +24,7 @@ var nonTerminalExclusions = []string{
 	"amc-space-available-travel-page",
 }
 
-var nonHttpSchemes = map[string]bool{
+var nonHTTPSchemes = map[string]bool{
 	"mailto":     true,
 	"javascript": true,
 }
@@ -89,7 +89,7 @@ func tokenizeAndExtractTerminalLinks(r io.Reader, seen map[string]bool, links *[
 					}
 
 					// Is an HTTP URL
-					if nonHttpSchemes[parsedURL.Scheme] {
+					if nonHTTPSchemes[parsedURL.Scheme] {
 						continue
 					}
 

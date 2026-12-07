@@ -14,7 +14,7 @@ func defaultValidEnvOpts() env.Options {
 			"TERMINAL_INDEX_URL":           "https://www.example.com",
 			"SCRAPER_API_KEY":              "this-is-a-fake-api-key",
 			"DISCOVERY_INTERVAL":           "1s",
-			"SCRAPER_INTERVAL":             "1s",
+			"SCRAPER_INTERVAL":             "1h",
 			"AWS_ENDPOINT_URL_S3":          "https://www.s3.for.me.com",
 			"AWS_REGION":                   "us-middle-59",
 			"BUCKET_NAME":                  "my-test-bucket",

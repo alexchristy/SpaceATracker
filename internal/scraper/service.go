@@ -38,10 +38,10 @@ const (
 // Store defines the persistence contract for scraped terminals.
 type Store interface {
 	GetTerminalURLs(ctx context.Context) ([]string, error)
-	UpsertTerminal(ctx context.Context, name, url string) (result terminal.Terminal, IsNew bool, err error)
+	UpsertTerminal(ctx context.Context, name, url string) (result terminal.Terminal, isNew bool, err error)
 	UpsertTerminalReview(ctx context.Context, cfg terminal.ReviewCfg) error
-	InsertDocumentIfNew(ctx context.Context, terminalId int, docType terminal.DocumentType, docFormat terminal.DocumentFormat, docURL, hash string) (docId int, discoveredAt time.Time, err error)
-	SetDocumentReady(ctx context.Context, docId int, archiveURL string) error
+	InsertDocumentIfNew(ctx context.Context, terminalID int32, docType terminal.DocumentType, docFormat terminal.DocumentFormat, docURL, hash string) (docID int32, discoveredAt time.Time, err error)
+	SetDocumentReady(ctx context.Context, docID int32, archiveURL string) error
 }
 
 // Scraper defines the network fetching contract for retrieving raw web payloads.
@@ -55,8 +55,8 @@ type S3Client interface {
 }
 
 type Parsers struct {
-	Name        *nameparse.Parser
-	Schedule72h *docparse.Parser
+	Name        NameParser
+	Schedule72h DocumentParser
 }
 
 type ScraperTimingCfg struct {
@@ -178,10 +178,10 @@ func (s *Service) Execute(ctx context.Context) (err error) {
 	for _, terminalURL := range urls {
 		wg.Add(1)
 
-		cycleId := fmt.Sprintf("%016x", rand.Uint64())
+		cycleID := fmt.Sprintf("%016x", rand.Uint64())
 		taskLogger := s.logger.With(
 			slog.String("terminal_url", terminalURL),
-			slog.String("cycle_id", cycleId),
+			slog.String("cycle_id", cycleID),
 		)
 
 		go func(targetURL string, logger *slog.Logger) {
@@ -319,13 +319,16 @@ func (s *Service) scrapeTerminal(ctx context.Context, terminalURL string, logger
 	}
 
 	currentTerminal, err := s.syncTerminalMetadata(ctx, terminalURL, htmlBytes, logger)
+	if err != nil {
+		return false, fmt.Errorf("sync terminal metadata: %w", err)
+	}
 
 	logger = logger.With(
-		slog.Int("terminal_id", currentTerminal.Id),
+		slog.Int64("terminal_id", int64(currentTerminal.ID)),
 		slog.String("terminal_name", currentTerminal.Name),
 	)
 	span.SetAttributes(
-		attribute.Int("terminal_id", currentTerminal.Id),
+		attribute.Int64("terminal_id", int64(currentTerminal.ID)),
 		attribute.String("terminal_name", currentTerminal.Name),
 	)
 
@@ -339,35 +342,7 @@ func (s *Service) scrapeTerminal(ctx context.Context, terminalURL string, logger
 	// Combine document tasks
 	documentTasks := schedule72hTasks
 
-	// Process documents
-	var wg sync.WaitGroup
-	var hasNew atomic.Bool
-
-	for _, docTask := range documentTasks {
-		wg.Add(1)
-
-		go func() {
-			defer wg.Done()
-
-			taskLogger := logger.With(
-				slog.String("document_type", string(docTask.DocType)),
-				slog.String("document_url", docTask.SourceURL),
-			)
-
-			isNew, err := s.processDocument(ctx, currentTerminal, docTask, taskLogger)
-			if err != nil {
-				return
-			}
-
-			if isNew {
-				hasNew.Store(true)
-			}
-		}()
-	}
-
-	wg.Wait()
-
-	foundNew = hasNew.Load()
+	foundNew = s.processDocuments(ctx, currentTerminal, documentTasks, logger)
 	if !foundNew {
 		logger.InfoContext(ctx, "no new documents found")
 	}
@@ -392,7 +367,6 @@ func (s *Service) processDocuments(ctx context.Context, sourceTerminal terminal.
 
 			isNew, err := s.processDocument(ctx, sourceTerminal, task, taskLogger)
 			if err != nil {
-				taskLogger.ErrorContext(ctx, "failed to process document", slog.Any("error", err))
 				return
 			}
 
@@ -426,7 +400,7 @@ func (s *Service) syncTerminalMetadata(ctx context.Context, terminalURL string, 
 	if reviewCfg, shouldSubmit := evalTerminalReview(currentTerminal, isNew, terminalName); shouldSubmit {
 		logger.InfoContext(
 			ctx, "submitting terminal review",
-			slog.Int("terminal_id", currentTerminal.Id),
+			slog.Int64("terminal_id", int64(currentTerminal.ID)),
 			slog.String("review_reason", string(reviewCfg.Reason)),
 		)
 
@@ -446,7 +420,7 @@ func (s *Service) syncTerminalMetadata(ctx context.Context, terminalURL string, 
 func evalTerminalReview(curr terminal.Terminal, isNew bool, scrapedName string) (review terminal.ReviewCfg, submitReview bool) {
 	if isNew {
 		return terminal.ReviewCfg{
-			TerminalId: curr.Id,
+			TerminalID: curr.ID,
 			Reason:     dbgen.TerminalReviewReasonNEWTERMINAL,
 			Payload: terminal.ReviewPayload{
 				ProposedName: &scrapedName,
@@ -457,7 +431,7 @@ func evalTerminalReview(curr terminal.Terminal, isNew bool, scrapedName string) 
 	if scrapedName != curr.Name {
 		currentName := curr.Name
 		return terminal.ReviewCfg{
-			TerminalId: curr.Id,
+			TerminalID: curr.ID,
 			Reason:     dbgen.TerminalReviewReasonNAMECHANGE,
 			Payload: terminal.ReviewPayload{
 				ProposedName: &scrapedName,
@@ -512,9 +486,9 @@ func (s *Service) processDocument(ctx context.Context, sourceTerminal terminal.T
 		return false, fmt.Errorf("detect document format: %w", err)
 	}
 
-	docId, discoveredAt, err := s.store.InsertDocumentIfNew(
+	docID, discoveredAt, err := s.store.InsertDocumentIfNew(
 		ctx,
-		sourceTerminal.Id,
+		sourceTerminal.ID,
 		docCfg.DocType,
 		format,
 		docCfg.SourceURL,
@@ -532,22 +506,22 @@ func (s *Service) processDocument(ctx context.Context, sourceTerminal terminal.T
 
 	name := NameDocument(docCfg.DocType, sourceTerminal.Name, hash, discoveredAt, format)
 
-	if err := s.s3.UploadFile(ctx, s.bucketName, name, bytes.NewReader(docBytes)); err != nil {
-		return true, fmt.Errorf("upload document %d to s3 bucket: %w", docId, err)
+	if err = s.s3.UploadFile(ctx, s.bucketName, name, bytes.NewReader(docBytes)); err != nil {
+		return true, fmt.Errorf("upload document %d to s3 bucket: %w", docID, err)
 	}
 
 	archiveURL, err := s.s3.PublicObjectLocation(s.bucketName, name)
 	if err != nil {
-		return true, fmt.Errorf("generate s3 URL for document %d: %w", docId, err)
+		return true, fmt.Errorf("generate s3 URL for document %d: %w", docID, err)
 	}
 
-	if err := s.store.SetDocumentReady(ctx, docId, archiveURL); err != nil {
-		return true, fmt.Errorf("mark document %d ready: %w", docId, err)
+	if err = s.store.SetDocumentReady(ctx, docID, archiveURL); err != nil {
+		return true, fmt.Errorf("mark document %d ready: %w", docID, err)
 	}
 
 	logger.InfoContext(
 		ctx, "new document found",
-		slog.Int("document_id", docId),
+		slog.Int64("document_id", int64(docID)),
 		slog.String("document_hash", hash),
 		slog.String("archive_url", archiveURL),
 		slog.String("format", string(format)),

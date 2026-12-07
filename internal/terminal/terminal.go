@@ -5,13 +5,13 @@ import (
 )
 
 type Terminal struct {
-	Id      int
+	ID      int32
 	Name    string
 	PageURL string
 }
 
 type ReviewCfg struct {
-	TerminalId int
+	TerminalID int32
 	Reason     dbgen.TerminalReviewReason
 	Payload    ReviewPayload
 }

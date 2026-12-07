@@ -122,7 +122,7 @@ func (p *PostgresAdapter) UpsertTerminal(ctx context.Context, name, url string) 
 	}
 
 	return terminal.Terminal{
-		Id:      int(result.ID),
+		ID:      result.ID,
 		Name:    result.CurrentName,
 		PageURL: url,
 	}, result.IsNew, nil
@@ -146,7 +146,7 @@ func (p *PostgresAdapter) UpsertTerminalReview(ctx context.Context, cfg terminal
 	err = p.queries.UpsertTerminalReview(
 		ctx,
 		dbgen.UpsertTerminalReviewParams{
-			TerminalID:      int32(cfg.TerminalId),
+			TerminalID:      cfg.TerminalID,
 			Reason:          cfg.Reason,
 			ProposedChanges: payloadBytes,
 		},
@@ -178,7 +178,7 @@ func mapDocFormatToDb(df terminal.DocumentFormat) (dbgen.DocumentFormat, error) 
 	}
 }
 
-func (p *PostgresAdapter) InsertDocumentIfNew(ctx context.Context, terminalId int, docType terminal.DocumentType, docFormat terminal.DocumentFormat, docURL, hash string) (docId int, discoveredAt time.Time, err error) {
+func (p *PostgresAdapter) InsertDocumentIfNew(ctx context.Context, terminalID int32, docType terminal.DocumentType, docFormat terminal.DocumentFormat, docURL, hash string) (docID int32, discoveredAt time.Time, err error) {
 	ctx, span := p.tracer.Start(ctx, PostgresAdapterName+".InsertDocumentIfNew")
 	defer func() {
 		if err != nil {
@@ -201,7 +201,7 @@ func (p *PostgresAdapter) InsertDocumentIfNew(ctx context.Context, terminalId in
 	result, err := p.queries.InsertDocumentIfAbsent(
 		ctx,
 		dbgen.InsertDocumentIfAbsentParams{
-			TerminalID: int32(terminalId),
+			TerminalID: terminalID,
 			Type:       docTypeDb,
 			Format:     docFormatDb,
 			SourceUrl:  docURL,
@@ -216,10 +216,10 @@ func (p *PostgresAdapter) InsertDocumentIfNew(ctx context.Context, terminalId in
 		return 0, time.Time{}, fmt.Errorf("insert document hash %s: %w", hash, err)
 	}
 
-	return int(result.ID), result.DiscoveredAt, nil
+	return result.ID, result.DiscoveredAt, nil
 }
 
-func (p *PostgresAdapter) SetDocumentReady(ctx context.Context, docId int, archiveURL string) (err error) {
+func (p *PostgresAdapter) SetDocumentReady(ctx context.Context, docID int32, archiveURL string) (err error) {
 	ctx, span := p.tracer.Start(ctx, PostgresAdapterName+".SetDocumentReady")
 	defer func() {
 		if err != nil {
@@ -232,12 +232,12 @@ func (p *PostgresAdapter) SetDocumentReady(ctx context.Context, docId int, archi
 	_, err = p.queries.SetDocumentReady(
 		ctx,
 		dbgen.SetDocumentReadyParams{
-			ID:         int32(docId),
+			ID:         docID,
 			ArchiveUrl: &archiveURL,
 		},
 	)
 	if err != nil {
-		return fmt.Errorf("set document %d to ready status: %w", docId, err)
+		return fmt.Errorf("set document %d to ready status: %w", docID, err)
 	}
 
 	return nil

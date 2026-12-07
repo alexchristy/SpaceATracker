@@ -17,8 +17,8 @@ import (
 // ZyteClientName is the canonical name of the zyte API client for logging and telemetry spans.
 const ZyteClientName = "zyte"
 
-// ZyteApiURL points to the zyte client API endpoint.
-const ZyteApiURL = "https://api.zyte.com/v1/extract"
+// ZyteAPIURL points to the zyte client API endpoint.
+const ZyteAPIURL = "https://api.zyte.com/v1/extract"
 
 type zyteClient struct {
 	apiURL     string
