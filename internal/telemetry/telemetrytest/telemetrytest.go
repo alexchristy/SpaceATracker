@@ -6,12 +6,11 @@ import (
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/otel/metric"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
-
-	"go.opentelemetry.io/otel/metric"
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 )
 
 // SetupTracer creates a mock OpenTelemetry span recorder and tracer.
@@ -35,6 +34,7 @@ func SetupTracer(t *testing.T) (*tracetest.SpanRecorder, trace.Tracer) {
 	return recorder, tracer
 }
 
+// SetupMeter creates a manual OpenTelemetry metric reader and meter.
 func SetupMeter(t *testing.T) (*sdkmetric.ManualReader, metric.Meter) {
 	t.Helper()
 

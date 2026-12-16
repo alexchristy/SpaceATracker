@@ -14,8 +14,10 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
+// S3ClientName is the canonical name of the S3 client for logging and telemetry spans.
 const S3ClientName = "s3"
 
+// Sentinel errors returned by S3 client validation.
 var (
 	ErrEmptyBucket   = errors.New("bucket name cannot be empty")
 	ErrEmptyKey      = errors.New("object key cannot be empty")
@@ -29,11 +31,13 @@ type s3Client struct {
 	Region       string
 }
 
+// S3ClientConfig holds connection settings for constructing an S3 client.
 type S3ClientConfig struct {
 	BaseEndpoint string
 	Region       string
 }
 
+// NewS3 constructs an S3-compatible object storage client using default AWS SDK credentials.
 func NewS3(ctx context.Context, tracer trace.Tracer, cfg S3ClientConfig) (*s3Client, error) {
 	if cfg.BaseEndpoint == "" {
 		return nil, ErrEmptyEndpoint
@@ -57,7 +61,7 @@ func NewS3(ctx context.Context, tracer trace.Tracer, cfg S3ClientConfig) (*s3Cli
 	}, nil
 }
 
-func (s *s3Client) UploadFile(ctx context.Context, bucketName string, key string, file io.Reader) (err error) {
+func (s *s3Client) UploadFile(ctx context.Context, bucketName, key string, file io.Reader) (err error) {
 	// Start telemetry trace span
 	ctx, span := s.tracer.Start(ctx, S3ClientName+".UploadFile")
 	defer func() {

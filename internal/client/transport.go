@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/go-retryablehttp"
 )
 
+// ResilientClientConfig configures timeouts, retries, and connection pooling for an HTTP client.
 type ResilientClientConfig struct {
 	PerAttemptTimeout time.Duration
 	MaxRetries        int
@@ -20,6 +21,7 @@ type ResilientClientConfig struct {
 	IdleConnTimeout   time.Duration
 }
 
+// DefaultResilientClientConfig returns sensible default timeouts, retry limits, and pooling settings.
 func DefaultResilientClientConfig() ResilientClientConfig {
 	return ResilientClientConfig{
 		PerAttemptTimeout: 20 * time.Second,
@@ -32,6 +34,7 @@ func DefaultResilientClientConfig() ResilientClientConfig {
 	}
 }
 
+// NewResilientClient returns an *http.Client backed by retryablehttp with custom gateway retry handling.
 func NewResilientClient(cfg ResilientClientConfig, logger *slog.Logger) *http.Client {
 	retryClient := retryablehttp.NewClient()
 	retryClient.RetryMax = cfg.MaxRetries
