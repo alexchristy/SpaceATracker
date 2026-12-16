@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"testing"
 
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 
 	"github.com/alexchristy/SpaceATracker/internal/discovery"
@@ -26,10 +28,21 @@ func (n NeverStores) SaveTerminalURLs(ctx context.Context, terminalURLs []string
 	return n.err
 }
 
-type AlwaysScrapes struct{}
+type recordingStore struct {
+	savedURLs []string
+}
 
-func (AlwaysScrapes) Get(ctx context.Context, url string) ([]byte, error) {
-	return []byte{}, nil
+func (s *recordingStore) SaveTerminalURLs(_ context.Context, terminalURLs []string) error {
+	s.savedURLs = append([]string(nil), terminalURLs...)
+	return nil
+}
+
+type AlwaysScrapes struct {
+	html []byte
+}
+
+func (a AlwaysScrapes) Get(ctx context.Context, url string) ([]byte, error) {
+	return a.html, nil
 }
 
 type NeverScrapes struct {
@@ -43,18 +56,36 @@ func (n NeverScrapes) Get(ctx context.Context, url string) ([]byte, error) {
 func TestExecute_Success(t *testing.T) {
 	t.Parallel()
 
+	html := []byte(`<!DOCTYPE html>
+<html>
+<body>
+	<a href="/AMC-Travel-Site/Terminals/Ramstein-AB-Passenger-Terminal/">Ramstein</a>
+	<a href="https://www.amc.af.mil/AMC-Travel-Site/Terminals/Dover-AFB-Passenger-Terminal/">Dover</a>
+</body>
+</html>`)
+
+	wantURLs := []string{
+		"https://www.amc.af.mil/AMC-Travel-Site/Terminals/Ramstein-AB-Passenger-Terminal/",
+		"https://www.amc.af.mil/AMC-Travel-Site/Terminals/Dover-AFB-Passenger-Terminal/",
+	}
+
+	store := &recordingStore{}
 	discardLogger := slog.New(slog.DiscardHandler)
 	recorder, tracer := telemetrytest.SetupTracer(t)
 	worker := discovery.NewService(
-		AlwaysStores{},
-		AlwaysScrapes{},
+		store,
+		AlwaysScrapes{html: html},
 		tracer,
 		discardLogger,
 	)
 
-	err := worker.Execute(context.Background(), "https://fake.url")
+	err := worker.Execute(t.Context(), "https://www.amc.af.mil/AMC-Travel-Site/AMC-Space-Available-Travel-Page/")
 	if err != nil {
 		t.Fatalf("Execute() unexpected error: %v", err)
+	}
+
+	if !slices.Equal(store.savedURLs, wantURLs) {
+		t.Errorf("SaveTerminalURLs() got %v, want %v", store.savedURLs, wantURLs)
 	}
 
 	// Verify span was recorded
@@ -73,6 +104,19 @@ func TestExecute_Success(t *testing.T) {
 	// Assert span status
 	if got, want := span.Status().Code, codes.Unset; got != want {
 		t.Errorf("Execute() span status code %v, want %v", got, want)
+	}
+
+	// Assert terminals_found span attribute
+	var foundAttr attribute.KeyValue
+	for _, attr := range span.Attributes() {
+		if attr.Key == "terminals_found" {
+			foundAttr = attr
+			break
+		}
+	}
+	wantAttr := attribute.Int("terminals_found", len(wantURLs))
+	if foundAttr != wantAttr {
+		t.Errorf("Execute() set span attribute %v, want %v", foundAttr, wantAttr)
 	}
 }
 

@@ -26,6 +26,36 @@ func fastZyteHTTPClient() *http.Client {
 	return NewResilientClient(cfg, nil)
 }
 
+func TestNewZyte_HTTPClientDefault(t *testing.T) {
+	t.Parallel()
+
+	t.Run("nil http client falls back to default with timeout", func(t *testing.T) {
+		t.Parallel()
+
+		_, tracer := telemetrytest.SetupTracer(t)
+		client := NewZyte(ZyteAPIURL, "fakeApiToken", nil, tracer)
+
+		if client.httpClient == nil {
+			t.Fatal("NewZyte() httpClient = nil, want non-nil default client")
+		}
+		if client.httpClient.Timeout != 15*time.Second {
+			t.Errorf("NewZyte() default httpClient.Timeout = %v, want %v", client.httpClient.Timeout, 15*time.Second)
+		}
+	})
+
+	t.Run("custom http client is preserved", func(t *testing.T) {
+		t.Parallel()
+
+		_, tracer := telemetrytest.SetupTracer(t)
+		customClient := &http.Client{Timeout: 30 * time.Second}
+		client := NewZyte(ZyteAPIURL, "fakeApiToken", customClient, tracer)
+
+		if client.httpClient != customClient {
+			t.Errorf("NewZyte() httpClient = %p, want custom client %p", client.httpClient, customClient)
+		}
+	})
+}
+
 func TestZyte_Get_Success(t *testing.T) {
 	t.Parallel()
 
