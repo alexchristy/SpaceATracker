@@ -196,9 +196,8 @@ func (s *Service) Execute(ctx context.Context) (err error) {
 
 		go func(targetURL string, logger *slog.Logger) {
 			defer wg.Done()
-			if err := s.runBurstableScraper(ctx, targetURL, logger); err != nil {
-				logger.ErrorContext(ctx, "terminal scrape worker failed", slog.Any("error", err))
-			}
+			// Scrape failures and context cancellations are logged where they occur.
+			_ = s.runBurstableScraper(ctx, targetURL, logger)
 		}(terminalURL, taskLogger)
 	}
 
@@ -210,6 +209,11 @@ func (s *Service) Execute(ctx context.Context) (err error) {
 
 func (s *Service) runBurstableScraper(ctx context.Context, terminalURL string, logger *slog.Logger) error {
 	if err := waitJitter(ctx, s.timing.MaxStartJitter, logger); err != nil {
+		if errors.Is(err, context.Canceled) {
+			logger.InfoContext(ctx, "terminal scrape canceled during jitter wait", slog.Any("error", err))
+		} else {
+			logger.WarnContext(ctx, "terminal scrape aborted during jitter wait", slog.Any("error", err))
+		}
 		return err
 	}
 
@@ -256,7 +260,13 @@ func (s *Service) runBurstableScraper(ctx context.Context, terminalURL string, l
 
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			err := ctx.Err()
+			if errors.Is(err, context.Canceled) {
+				logger.InfoContext(ctx, "burst scrape canceled", slog.Any("error", err))
+			} else {
+				logger.WarnContext(ctx, "burst scrape aborted", slog.Any("error", err))
+			}
+			return err
 
 		case <-timer.C:
 			burstPhase := fmt.Sprintf("burst_%d", burstAttempt)
