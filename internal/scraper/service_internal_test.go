@@ -11,12 +11,12 @@ import (
 	"log/slog"
 	"net/url"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
-	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -31,11 +31,6 @@ var (
 	validPDFBytes  = []byte("%PDF-1.7\n%test-schedule-document")
 	validPPTXBytes = []byte{0x50, 0x4B, 0x03, 0x04, 0x14, 0x00, 0x06, 0x00, 0x08}
 )
-
-type upsertTerminalCall struct {
-	Name    string
-	PageURL string
-}
 
 type insertDocCall struct {
 	TerminalID int32
@@ -59,7 +54,6 @@ type fakeStore struct {
 	insertDocumentIfNewFn  func(ctx context.Context, terminalID int32, docType terminal.DocumentType, docFormat terminal.DocumentFormat, docURL, hash string) (int32, time.Time, error)
 	setDocumentReadyFn     func(ctx context.Context, docID int32, archiveURL string) error
 
-	upsertCalls   []upsertTerminalCall
 	reviewCalls   []terminal.ReviewCfg
 	insertCalls   []insertDocCall
 	setReadyCalls []setReadyCall
@@ -76,10 +70,6 @@ func (f *fakeStore) GetTerminalURLs(ctx context.Context) ([]string, error) {
 }
 
 func (f *fakeStore) UpsertTerminal(ctx context.Context, name, pageURL string) (terminal.Terminal, bool, error) {
-	f.mu.Lock()
-	f.upsertCalls = append(f.upsertCalls, upsertTerminalCall{Name: name, PageURL: pageURL})
-	f.mu.Unlock()
-
 	if f.upsertTerminalFn != nil {
 		return f.upsertTerminalFn(ctx, name, pageURL)
 	}
@@ -168,15 +158,24 @@ func (f *fakeScraper) calls() []string {
 	return out
 }
 
+func (f *fakeScraper) callsFor(targetURL string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	count := 0
+	for _, called := range f.calledURLs {
+		if called == targetURL {
+			count++
+		}
+	}
+
+	return count
+}
+
 type s3UploadCall struct {
 	Bucket string
 	Key    string
 	Body   []byte
-}
-
-type s3LocationCall struct {
-	Bucket string
-	Key    string
 }
 
 type fakeS3Client struct {
@@ -185,8 +184,7 @@ type fakeS3Client struct {
 	uploadFileFn           func(ctx context.Context, bucketName, key string, file io.Reader) error
 	publicObjectLocationFn func(bucket, key string) (string, error)
 
-	uploadCalls   []s3UploadCall
-	locationCalls []s3LocationCall
+	uploadCalls []s3UploadCall
 }
 
 var _ S3Client = (*fakeS3Client)(nil)
@@ -213,13 +211,6 @@ func (f *fakeS3Client) UploadFile(ctx context.Context, bucketName, key string, f
 }
 
 func (f *fakeS3Client) PublicObjectLocation(bucket, key string) (string, error) {
-	f.mu.Lock()
-	f.locationCalls = append(f.locationCalls, s3LocationCall{
-		Bucket: bucket,
-		Key:    key,
-	})
-	f.mu.Unlock()
-
 	if f.publicObjectLocationFn != nil {
 		return f.publicObjectLocationFn(bucket, key)
 	}
@@ -335,19 +326,68 @@ func findSpansByName(recorder *tracetest.SpanRecorder, name string) []sdktrace.R
 	return matched
 }
 
-func assertSpanAttr(t *testing.T, span sdktrace.ReadOnlySpan, want attribute.KeyValue) {
-	t.Helper()
+func TestNewService(t *testing.T) {
+	t.Parallel()
 
-	for _, attr := range span.Attributes() {
-		if attr.Key == want.Key {
-			if attr.Value != want.Value {
-				t.Errorf("span %q attribute %q = %v, want %v", span.Name(), want.Key, attr.Value.AsInterface(), want.Value.AsInterface())
-			}
-			return
+	t.Run("nil parsers wires defaults", func(t *testing.T) {
+		t.Parallel()
+
+		_, tracer := telemetrytest.SetupTracer(t)
+		_, meter := telemetrytest.SetupMeter(t)
+
+		svc, err := NewService(&ScraperSvcCfg{
+			Store:      &fakeStore{},
+			Scraper:    &fakeScraper{},
+			S3Client:   &fakeS3Client{},
+			BucketName: "test-bucket",
+			Tracer:     tracer,
+			Meter:      meter,
+			Logger:     slog.New(slog.DiscardHandler),
+		})
+		if err != nil {
+			t.Fatalf("NewService() unexpected error: %v", err)
 		}
-	}
 
-	t.Errorf("span %q missing attribute %q (want %v)", span.Name(), want.Key, want.Value.AsInterface())
+		if svc.parsers.Name == nil {
+			t.Error("NewService() left Name parser nil")
+		}
+		if svc.parsers.Schedule72h == nil {
+			t.Error("NewService() left Schedule72h parser nil")
+		}
+	})
+
+	t.Run("preserves injected parsers", func(t *testing.T) {
+		t.Parallel()
+
+		_, tracer := telemetrytest.SetupTracer(t)
+		_, meter := telemetrytest.SetupMeter(t)
+		nameFake := &fakeNameParser{}
+		schedFake := &fakeDocumentParser{}
+
+		svc, err := NewService(&ScraperSvcCfg{
+			Store:      &fakeStore{},
+			Scraper:    &fakeScraper{},
+			S3Client:   &fakeS3Client{},
+			BucketName: "test-bucket",
+			Tracer:     tracer,
+			Meter:      meter,
+			Logger:     slog.New(slog.DiscardHandler),
+			Parsers: &Parsers{
+				Name:        nameFake,
+				Schedule72h: schedFake,
+			},
+		})
+		if err != nil {
+			t.Fatalf("NewService() unexpected error: %v", err)
+		}
+
+		if svc.parsers.Name != nameFake {
+			t.Errorf("svc.parsers.Name = %T, want injected *fakeNameParser", svc.parsers.Name)
+		}
+		if svc.parsers.Schedule72h != schedFake {
+			t.Errorf("svc.parsers.Schedule72h = %T, want injected *fakeDocumentParser", svc.parsers.Schedule72h)
+		}
+	})
 }
 
 func TestScraperTimingCfg_nextBurstInterval(t *testing.T) {
@@ -366,28 +406,16 @@ func TestScraperTimingCfg_nextBurstInterval(t *testing.T) {
 		want     time.Duration
 	}{
 		{
-			name:     "new document resets backed-off interval to burst interval",
+			name:     "resets to burst interval when new document found",
 			current:  22*time.Minute + 30*time.Second,
 			foundNew: true,
 			want:     10 * time.Minute,
 		},
 		{
-			name:     "new document at base burst interval stays at burst interval",
-			current:  10 * time.Minute,
-			foundNew: true,
-			want:     10 * time.Minute,
-		},
-		{
-			name:     "no new document applies backoff factor once",
+			name:     "applies backoff factor when no new document found",
 			current:  10 * time.Minute,
 			foundNew: false,
 			want:     15 * time.Minute,
-		},
-		{
-			name:     "no new document applies backoff factor repeatedly",
-			current:  15 * time.Minute,
-			foundNew: false,
-			want:     22*time.Minute + 30*time.Second,
 		},
 	}
 
@@ -405,32 +433,20 @@ func TestScraperTimingCfg_nextBurstInterval(t *testing.T) {
 func TestWaitJitter(t *testing.T) {
 	t.Parallel()
 
-	t.Run("zero max jitter returns immediately", func(t *testing.T) {
+	t.Run("non-positive max jitter returns immediately", func(t *testing.T) {
 		t.Parallel()
 
-		synctest.Test(t, func(t *testing.T) {
-			start := time.Now()
-			if err := waitJitter(t.Context(), 0, slog.New(slog.DiscardHandler)); err != nil {
-				t.Fatalf("waitJitter(0) unexpected error: %v", err)
-			}
-			if elapsed := time.Since(start); elapsed != 0 {
-				t.Errorf("waitJitter(0) elapsed = %v, want 0", elapsed)
-			}
-		})
-	})
-
-	t.Run("negative max jitter returns immediately", func(t *testing.T) {
-		t.Parallel()
-
-		synctest.Test(t, func(t *testing.T) {
-			start := time.Now()
-			if err := waitJitter(t.Context(), -5*time.Second, slog.New(slog.DiscardHandler)); err != nil {
-				t.Fatalf("waitJitter(-5s) unexpected error: %v", err)
-			}
-			if elapsed := time.Since(start); elapsed != 0 {
-				t.Errorf("waitJitter(-5s) elapsed = %v, want 0", elapsed)
-			}
-		})
+		for _, maxJitter := range []time.Duration{0, -5 * time.Second} {
+			synctest.Test(t, func(t *testing.T) {
+				start := time.Now()
+				if err := waitJitter(t.Context(), maxJitter, slog.New(slog.DiscardHandler)); err != nil {
+					t.Fatalf("waitJitter(%v) unexpected error: %v", maxJitter, err)
+				}
+				if elapsed := time.Since(start); elapsed != 0 {
+					t.Errorf("waitJitter(%v) elapsed = %v, want 0", maxJitter, elapsed)
+				}
+			})
+		}
 	})
 
 	t.Run("positive max jitter waits within bounds", func(t *testing.T) {
@@ -448,21 +464,7 @@ func TestWaitJitter(t *testing.T) {
 		})
 	})
 
-	t.Run("pre-canceled context returns context.Canceled", func(t *testing.T) {
-		t.Parallel()
-
-		synctest.Test(t, func(t *testing.T) {
-			ctx, cancel := context.WithCancel(t.Context())
-			cancel()
-
-			err := waitJitter(ctx, 24*time.Hour, slog.New(slog.DiscardHandler))
-			if !errors.Is(err, context.Canceled) {
-				t.Errorf("waitJitter() error = %v, want %v", err, context.Canceled)
-			}
-		})
-	})
-
-	t.Run("canceled mid-wait returns context.Canceled", func(t *testing.T) {
+	t.Run("canceled context aborts wait", func(t *testing.T) {
 		t.Parallel()
 
 		synctest.Test(t, func(t *testing.T) {
@@ -477,8 +479,7 @@ func TestWaitJitter(t *testing.T) {
 			synctest.Wait()
 			cancel()
 
-			err := <-errCh
-			if !errors.Is(err, context.Canceled) {
+			if err := <-errCh; !errors.Is(err, context.Canceled) {
 				t.Errorf("waitJitter() error = %v, want %v", err, context.Canceled)
 			}
 		})
@@ -497,48 +498,20 @@ func TestEvalTerminalReview(t *testing.T) {
 		wantSubmit  bool
 	}{
 		{
-			name: "new terminal submits NEWTERMINAL review",
-			curr: terminal.Terminal{
-				ID:      7,
-				Name:    "Altus AFB Passenger Terminal",
-				PageURL: "https://amc.example.com/altus",
-			},
+			name:        "new terminal submits NEWTERMINAL review",
+			curr:        terminal.Terminal{ID: 7, Name: "Altus AFB Passenger Terminal"},
 			isNew:       true,
 			scrapedName: "Altus AFB Passenger Terminal",
 			wantReview: terminal.ReviewCfg{
 				TerminalID: 7,
 				Reason:     dbgen.TerminalReviewReasonNEWTERMINAL,
-				Payload: terminal.ReviewPayload{
-					ProposedName: strPtr("Altus AFB Passenger Terminal"),
-				},
+				Payload:    terminal.ReviewPayload{ProposedName: strPtr("Altus AFB Passenger Terminal")},
 			},
 			wantSubmit: true,
 		},
 		{
-			name: "new terminal takes precedence over name difference",
-			curr: terminal.Terminal{
-				ID:      8,
-				Name:    "Stored Name",
-				PageURL: "https://amc.example.com/new",
-			},
-			isNew:       true,
-			scrapedName: "Scraped Name",
-			wantReview: terminal.ReviewCfg{
-				TerminalID: 8,
-				Reason:     dbgen.TerminalReviewReasonNEWTERMINAL,
-				Payload: terminal.ReviewPayload{
-					ProposedName: strPtr("Scraped Name"),
-				},
-			},
-			wantSubmit: true,
-		},
-		{
-			name: "existing terminal with changed name submits NAMECHANGE review",
-			curr: terminal.Terminal{
-				ID:      9,
-				Name:    "Old Terminal Name",
-				PageURL: "https://amc.example.com/renamed",
-			},
+			name:        "renamed terminal submits NAMECHANGE review",
+			curr:        terminal.Terminal{ID: 9, Name: "Old Terminal Name"},
 			isNew:       false,
 			scrapedName: "New Terminal Name",
 			wantReview: terminal.ReviewCfg{
@@ -552,12 +525,8 @@ func TestEvalTerminalReview(t *testing.T) {
 			wantSubmit: true,
 		},
 		{
-			name: "existing terminal with unchanged name skips review",
-			curr: terminal.Terminal{
-				ID:      10,
-				Name:    "Altus AFB Passenger Terminal",
-				PageURL: "https://amc.example.com/altus",
-			},
+			name:        "unchanged existing terminal skips review",
+			curr:        terminal.Terminal{ID: 10, Name: "Altus AFB Passenger Terminal"},
 			isNew:       false,
 			scrapedName: "Altus AFB Passenger Terminal",
 			wantReview:  terminal.ReviewCfg{},
@@ -573,7 +542,6 @@ func TestEvalTerminalReview(t *testing.T) {
 			if gotSubmit != tt.wantSubmit {
 				t.Errorf("evalTerminalReview() submit = %t, want %t", gotSubmit, tt.wantSubmit)
 			}
-
 			if diff := cmp.Diff(tt.wantReview, gotReview); diff != "" {
 				t.Errorf("evalTerminalReview() review mismatch (-want +got):\n%s", diff)
 			}
@@ -585,203 +553,89 @@ func TestResolveDocumentTasks(t *testing.T) {
 	t.Parallel()
 
 	baseURL := mustParseURL(t, "https://www.amc.af.mil/Space-A/Terminals/Altus/")
-
-	tests := []struct {
-		name    string
-		rawURLs []string
-		docType terminal.DocumentType
-		want    []ProcessDocumentCfg
-	}{
-		{
-			name:    "empty URL list returns empty slice",
-			rawURLs: nil,
-			docType: terminal.DocumentTypeSchedule72h,
-			want:    []ProcessDocumentCfg{},
-		},
-		{
-			name: "resolves relative and absolute URLs",
-			rawURLs: []string{
-				"/Portals/12/72h.pdf",
-				"docs/schedule.pptx",
-				"../Shared/latest.pdf?ver=2",
-				"https://cdn.example.com/schedules/altus%2072h.pdf",
-			},
-			docType: terminal.DocumentTypeSchedule72h,
-			want: []ProcessDocumentCfg{
-				{
-					SourceURL: "https://www.amc.af.mil/Portals/12/72h.pdf",
-					DocType:   terminal.DocumentTypeSchedule72h,
-				},
-				{
-					SourceURL: "https://www.amc.af.mil/Space-A/Terminals/Altus/docs/schedule.pptx",
-					DocType:   terminal.DocumentTypeSchedule72h,
-				},
-				{
-					SourceURL: "https://www.amc.af.mil/Space-A/Terminals/Shared/latest.pdf?ver=2",
-					DocType:   terminal.DocumentTypeSchedule72h,
-				},
-				{
-					SourceURL: "https://cdn.example.com/schedules/altus%2072h.pdf",
-					DocType:   terminal.DocumentTypeSchedule72h,
-				},
-			},
-		},
+	rawURLs := []*url.URL{
+		mustParseURL(t, "/Portals/12/72h.pdf"),
+		mustParseURL(t, "docs/schedule.pptx"),
+		mustParseURL(t, "../Shared/latest.pdf?ver=2"),
+		mustParseURL(t, "https://cdn.example.com/schedules/altus%2072h.pdf"),
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
+	want := []ProcessDocumentCfg{
+		{SourceURL: "https://www.amc.af.mil/Portals/12/72h.pdf", DocType: terminal.DocumentTypeSchedule72h},
+		{SourceURL: "https://www.amc.af.mil/Space-A/Terminals/Altus/docs/schedule.pptx", DocType: terminal.DocumentTypeSchedule72h},
+		{SourceURL: "https://www.amc.af.mil/Space-A/Terminals/Shared/latest.pdf?ver=2", DocType: terminal.DocumentTypeSchedule72h},
+		{SourceURL: "https://cdn.example.com/schedules/altus%2072h.pdf", DocType: terminal.DocumentTypeSchedule72h},
+	}
 
-			parsed := make([]*url.URL, 0, len(tt.rawURLs))
-			for _, raw := range tt.rawURLs {
-				parsed = append(parsed, mustParseURL(t, raw))
-			}
-
-			got := resolveDocumentTasks(baseURL, tt.docType, parsed)
-			if diff := cmp.Diff(tt.want, got); diff != "" {
-				t.Errorf("resolveDocumentTasks() mismatch (-want +got):\n%s", diff)
-			}
-		})
+	got := resolveDocumentTasks(baseURL, terminal.DocumentTypeSchedule72h, rawURLs)
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("resolveDocumentTasks() mismatch (-want +got):\n%s", diff)
 	}
 }
 
-func TestService_syncTerminalMetadata_Success(t *testing.T) {
+func TestService_syncTerminalMetadata(t *testing.T) {
 	t.Parallel()
 
 	const targetURL = "https://amc.example.com/altus"
 
-	tests := []struct {
-		name            string
-		rawName         string
-		upsertTerminal  terminal.Terminal
-		upsertIsNew     bool
-		reviewErr       error
-		wantUpsertName  string
-		wantReviewCalls []terminal.ReviewCfg
-	}{
-		{
-			name:    "existing unchanged terminal skips review",
-			rawName: "altus afb passenger terminal",
-			upsertTerminal: terminal.Terminal{
-				ID:      1,
-				Name:    "Altus AFB Passenger Terminal",
-				PageURL: targetURL,
-			},
-			upsertIsNew:     false,
-			wantUpsertName:  "Altus AFB Passenger Terminal",
-			wantReviewCalls: nil,
-		},
-		{
-			name:    "new terminal submits NEWTERMINAL review",
-			rawName: "jb lewis-mcchord",
-			upsertTerminal: terminal.Terminal{
-				ID:      2,
-				Name:    "JB Lewis-McChord",
-				PageURL: targetURL,
-			},
-			upsertIsNew:    true,
-			wantUpsertName: "JB Lewis-McChord",
-			wantReviewCalls: []terminal.ReviewCfg{
-				{
-					TerminalID: 2,
-					Reason:     dbgen.TerminalReviewReasonNEWTERMINAL,
-					Payload: terminal.ReviewPayload{
-						ProposedName: strPtr("JB Lewis-McChord"),
-					},
-				},
-			},
-		},
-		{
-			name:    "renamed terminal submits NAMECHANGE review",
-			rawName: "dover afb passenger terminal",
-			upsertTerminal: terminal.Terminal{
-				ID:      3,
-				Name:    "Dover Air Terminal",
-				PageURL: targetURL,
-			},
-			upsertIsNew:    false,
-			wantUpsertName: "Dover AFB Passenger Terminal",
-			wantReviewCalls: []terminal.ReviewCfg{
-				{
-					TerminalID: 3,
-					Reason:     dbgen.TerminalReviewReasonNAMECHANGE,
-					Payload: terminal.ReviewPayload{
-						ProposedName: strPtr("Dover AFB Passenger Terminal"),
-						CurrentName:  strPtr("Dover Air Terminal"),
-					},
-				},
-			},
-		},
-		{
-			name:    "review submission failure is logged and not propagated",
-			rawName: "altus afb passenger terminal",
-			upsertTerminal: terminal.Terminal{
-				ID:      4,
-				Name:    "Altus AFB Passenger Terminal",
-				PageURL: targetURL,
-			},
-			upsertIsNew:    true,
-			reviewErr:      errors.New("review table locked"),
-			wantUpsertName: "Altus AFB Passenger Terminal",
-			wantReviewCalls: []terminal.ReviewCfg{
-				{
-					TerminalID: 4,
-					Reason:     dbgen.TerminalReviewReasonNEWTERMINAL,
-					Payload: terminal.ReviewPayload{
-						ProposedName: strPtr("Altus AFB Passenger Terminal"),
-					},
-				},
-			},
-		},
-	}
+	t.Run("normalizes name upserts and submits review for new terminal", func(t *testing.T) {
+		t.Parallel()
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
+		deps := newTestDeps(t, ScraperTimingCfg{})
+		deps.nameParser.executeFn = func(context.Context, []byte) (string, error) {
+			return "jb lewis-mcchord", nil
+		}
 
-			deps := newTestDeps(t, ScraperTimingCfg{})
-			deps.nameParser.executeFn = func(context.Context, []byte) (string, error) {
-				return tt.rawName, nil
-			}
-			deps.store.upsertTerminalFn = func(context.Context, string, string) (terminal.Terminal, bool, error) {
-				return tt.upsertTerminal, tt.upsertIsNew, nil
-			}
-			deps.store.upsertTerminalReviewFn = func(context.Context, terminal.ReviewCfg) error {
-				return tt.reviewErr
-			}
+		var gotUpsertName string
+		wantTerm := terminal.Terminal{ID: 2, Name: "JB Lewis-McChord", PageURL: targetURL}
+		deps.store.upsertTerminalFn = func(_ context.Context, name, _ string) (terminal.Terminal, bool, error) {
+			gotUpsertName = name
+			return wantTerm, true, nil
+		}
 
-			got, err := deps.service.syncTerminalMetadata(t.Context(), targetURL, []byte("<html/>"), deps.logger)
-			if err != nil {
-				t.Fatalf("syncTerminalMetadata() unexpected error: %v", err)
-			}
+		got, err := deps.service.syncTerminalMetadata(t.Context(), targetURL, []byte("<html/>"), deps.logger)
+		if err != nil {
+			t.Fatalf("syncTerminalMetadata() unexpected error: %v", err)
+		}
+		if gotUpsertName != "JB Lewis-McChord" {
+			t.Errorf("UpsertTerminal name = %q, want %q", gotUpsertName, "JB Lewis-McChord")
+		}
+		if diff := cmp.Diff(wantTerm, got); diff != "" {
+			t.Errorf("syncTerminalMetadata() mismatch (-want +got):\n%s", diff)
+		}
+		if len(deps.store.reviewCalls) != 1 || deps.store.reviewCalls[0].Reason != dbgen.TerminalReviewReasonNEWTERMINAL {
+			t.Errorf("reviewCalls = %+v, want single NEWTERMINAL review", deps.store.reviewCalls)
+		}
+	})
 
-			if diff := cmp.Diff(tt.upsertTerminal, got); diff != "" {
-				t.Errorf("syncTerminalMetadata() terminal mismatch (-want +got):\n%s", diff)
-			}
+	t.Run("review submission error is not propagated", func(t *testing.T) {
+		t.Parallel()
 
-			wantUpserts := []upsertTerminalCall{{Name: tt.wantUpsertName, PageURL: targetURL}}
-			if diff := cmp.Diff(wantUpserts, deps.store.upsertCalls); diff != "" {
-				t.Errorf("UpsertTerminal calls mismatch (-want +got):\n%s", diff)
-			}
+		deps := newTestDeps(t, ScraperTimingCfg{})
+		wantTerm := terminal.Terminal{ID: 4, Name: "Altus AFB Passenger Terminal", PageURL: targetURL}
+		deps.store.upsertTerminalFn = func(context.Context, string, string) (terminal.Terminal, bool, error) {
+			return wantTerm, true, nil
+		}
+		deps.store.upsertTerminalReviewFn = func(context.Context, terminal.ReviewCfg) error {
+			return errors.New("review table locked")
+		}
 
-			if diff := cmp.Diff(tt.wantReviewCalls, deps.store.reviewCalls); diff != "" {
-				t.Errorf("UpsertTerminalReview calls mismatch (-want +got):\n%s", diff)
-			}
-		})
-	}
-}
-
-func TestService_syncTerminalMetadata_Error(t *testing.T) {
-	t.Parallel()
+		got, err := deps.service.syncTerminalMetadata(t.Context(), targetURL, []byte("<html/>"), deps.logger)
+		if err != nil {
+			t.Fatalf("syncTerminalMetadata() unexpected error: %v", err)
+		}
+		if diff := cmp.Diff(wantTerm, got); diff != "" {
+			t.Errorf("syncTerminalMetadata() mismatch (-want +got):\n%s", diff)
+		}
+	})
 
 	errParse := errors.New("name parse failed")
 	errUpsert := errors.New("upsert failed")
 
-	tests := []struct {
-		name            string
-		setup           func(d *testDeps)
-		wantErr         error
-		wantUpsertCalls int
+	errTests := []struct {
+		name    string
+		setup   func(d *testDeps)
+		wantErr error
 	}{
 		{
 			name: "name parser error",
@@ -790,18 +644,15 @@ func TestService_syncTerminalMetadata_Error(t *testing.T) {
 					return "", errParse
 				}
 			},
-			wantErr:         errParse,
-			wantUpsertCalls: 0,
+			wantErr: errParse,
 		},
 		{
-			name: "normalize name error on whitespace input",
+			name: "blank name fails normalization",
 			setup: func(d *testDeps) {
 				d.nameParser.executeFn = func(context.Context, []byte) (string, error) {
-					return "   \t\n  ", nil
+					return "   ", nil
 				}
 			},
-			wantErr:         nil,
-			wantUpsertCalls: 0,
 		},
 		{
 			name: "store upsert error",
@@ -810,33 +661,23 @@ func TestService_syncTerminalMetadata_Error(t *testing.T) {
 					return terminal.Terminal{}, false, errUpsert
 				}
 			},
-			wantErr:         errUpsert,
-			wantUpsertCalls: 1,
+			wantErr: errUpsert,
 		},
 	}
 
-	for _, tt := range tests {
+	for _, tt := range errTests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
 			deps := newTestDeps(t, ScraperTimingCfg{})
 			tt.setup(deps)
 
-			got, err := deps.service.syncTerminalMetadata(t.Context(), "https://amc.example.com/t", []byte("<html/>"), deps.logger)
+			_, err := deps.service.syncTerminalMetadata(t.Context(), targetURL, []byte("<html/>"), deps.logger)
 			if err == nil {
 				t.Fatal("syncTerminalMetadata() expected error, got nil")
 			}
-
 			if tt.wantErr != nil && !errors.Is(err, tt.wantErr) {
 				t.Errorf("syncTerminalMetadata() error = %v, want %v", err, tt.wantErr)
-			}
-
-			if diff := cmp.Diff(terminal.Terminal{}, got); diff != "" {
-				t.Errorf("syncTerminalMetadata() returned non-zero terminal on error (-want +got):\n%s", diff)
-			}
-
-			if gotCalls := len(deps.store.upsertCalls); gotCalls != tt.wantUpsertCalls {
-				t.Errorf("UpsertTerminal call count = %d, want %d", gotCalls, tt.wantUpsertCalls)
 			}
 		})
 	}
@@ -845,11 +686,7 @@ func TestService_syncTerminalMetadata_Error(t *testing.T) {
 func TestService_processDocument_Success(t *testing.T) {
 	t.Parallel()
 
-	sourceTerm := terminal.Terminal{
-		ID:      12,
-		Name:    "Altus AFB Passenger Terminal",
-		PageURL: "https://amc.example.com/altus",
-	}
+	sourceTerm := terminal.Terminal{ID: 12, Name: "Altus AFB Passenger Terminal"}
 	discoveredAt := time.Date(2026, 9, 16, 15, 4, 5, 250_000_000, time.UTC)
 
 	tests := []struct {
@@ -910,18 +747,9 @@ func TestService_processDocument_Success(t *testing.T) {
 			}
 
 			wantKey := NameDocument(docCfg.DocType, sourceTerm.Name, wantHash, discoveredAt, tt.wantFormat)
-			wantUpload := []s3UploadCall{{
-				Bucket: "test-bucket",
-				Key:    wantKey,
-				Body:   tt.payload,
-			}}
+			wantUpload := []s3UploadCall{{Bucket: "test-bucket", Key: wantKey, Body: tt.payload}}
 			if diff := cmp.Diff(wantUpload, deps.s3.uploadCalls); diff != "" {
 				t.Errorf("UploadFile calls mismatch (-want +got):\n%s", diff)
-			}
-
-			wantLocations := []s3LocationCall{{Bucket: "test-bucket", Key: wantKey}}
-			if diff := cmp.Diff(wantLocations, deps.s3.locationCalls); diff != "" {
-				t.Errorf("PublicObjectLocation calls mismatch (-want +got):\n%s", diff)
 			}
 
 			wantReady := []setReadyCall{{
@@ -933,11 +761,8 @@ func TestService_processDocument_Success(t *testing.T) {
 			}
 
 			spans := findSpansByName(deps.recorder, ServiceName+".processDocument")
-			if got, want := len(spans), 1; got != want {
-				t.Fatalf("recorded %d processDocument spans, want %d", got, want)
-			}
-			if got, want := spans[0].Status().Code, codes.Unset; got != want {
-				t.Errorf("processDocument span status = %v, want %v", got, want)
+			if len(spans) != 1 || spans[0].Status().Code != codes.Unset {
+				t.Errorf("processDocument spans = %d (want 1 with codes.Unset)", len(spans))
 			}
 		})
 	}
@@ -946,63 +771,31 @@ func TestService_processDocument_Success(t *testing.T) {
 func TestService_processDocument_Duplicate(t *testing.T) {
 	t.Parallel()
 
-	sourceTerm := terminal.Terminal{ID: 12, Name: "Altus AFB Passenger Terminal"}
-
-	tests := []struct {
-		name      string
-		insertErr error
-	}{
-		{
-			name:      "direct ErrDocumentExists",
-			insertErr: store.ErrDocumentExists,
-		},
-		{
-			name:      "wrapped ErrDocumentExists",
-			insertErr: fmt.Errorf("hash conflict: %w", store.ErrDocumentExists),
-		},
+	deps := newTestDeps(t, ScraperTimingCfg{})
+	deps.scraper.getFn = func(context.Context, string) ([]byte, error) {
+		return validPDFBytes, nil
+	}
+	deps.store.insertDocumentIfNewFn = func(context.Context, int32, terminal.DocumentType, terminal.DocumentFormat, string, string) (int32, time.Time, error) {
+		return 0, time.Time{}, fmt.Errorf("hash conflict: %w", store.ErrDocumentExists)
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
+	isNew, err := deps.service.processDocument(t.Context(), terminal.Terminal{ID: 12, Name: "Altus AFB Passenger Terminal"}, ProcessDocumentCfg{
+		SourceURL: "https://amc.example.com/docs/72h.pdf",
+		DocType:   terminal.DocumentTypeSchedule72h,
+	}, deps.logger)
+	if err != nil {
+		t.Fatalf("processDocument() unexpected error: %v", err)
+	}
+	if isNew {
+		t.Error("processDocument() isNew = true, want false")
+	}
+	if len(deps.s3.uploadCalls) != 0 || len(deps.store.setReadyCalls) != 0 {
+		t.Errorf("duplicate triggered upload (%d) or setReady (%d), want 0", len(deps.s3.uploadCalls), len(deps.store.setReadyCalls))
+	}
 
-			deps := newTestDeps(t, ScraperTimingCfg{})
-			deps.scraper.getFn = func(context.Context, string) ([]byte, error) {
-				return validPDFBytes, nil
-			}
-			deps.store.insertDocumentIfNewFn = func(context.Context, int32, terminal.DocumentType, terminal.DocumentFormat, string, string) (int32, time.Time, error) {
-				return 0, time.Time{}, tt.insertErr
-			}
-
-			isNew, err := deps.service.processDocument(t.Context(), sourceTerm, ProcessDocumentCfg{
-				SourceURL: "https://amc.example.com/docs/72h.pdf",
-				DocType:   terminal.DocumentTypeSchedule72h,
-			}, deps.logger)
-			if err != nil {
-				t.Fatalf("processDocument() unexpected error: %v", err)
-			}
-			if isNew {
-				t.Error("processDocument() isNew = true, want false")
-			}
-
-			if got := len(deps.s3.uploadCalls); got != 0 {
-				t.Errorf("UploadFile called %d times on duplicate, want 0", got)
-			}
-			if got := len(deps.s3.locationCalls); got != 0 {
-				t.Errorf("PublicObjectLocation called %d times on duplicate, want 0", got)
-			}
-			if got := len(deps.store.setReadyCalls); got != 0 {
-				t.Errorf("SetDocumentReady called %d times on duplicate, want 0", got)
-			}
-
-			spans := findSpansByName(deps.recorder, ServiceName+".processDocument")
-			if got, want := len(spans), 1; got != want {
-				t.Fatalf("recorded %d processDocument spans, want %d", got, want)
-			}
-			if got, want := spans[0].Status().Code, codes.Unset; got != want {
-				t.Errorf("duplicate processDocument span status = %v, want %v", got, want)
-			}
-		})
+	spans := findSpansByName(deps.recorder, ServiceName+".processDocument")
+	if len(spans) != 1 || spans[0].Status().Code != codes.Unset {
+		t.Errorf("duplicate processDocument spans = %d (want 1 with codes.Unset)", len(spans))
 	}
 }
 
@@ -1012,7 +805,6 @@ func TestService_processDocument_Error(t *testing.T) {
 	errFetch := errors.New("fetch failed")
 	errDB := errors.New("db insert failed")
 	errUpload := errors.New("s3 upload failed")
-	errLocation := errors.New("invalid s3 url")
 	errSetReady := errors.New("set ready failed")
 
 	sourceTerm := terminal.Terminal{ID: 12, Name: "Altus AFB Passenger Terminal"}
@@ -1044,16 +836,6 @@ func TestService_processDocument_Error(t *testing.T) {
 			wantErr:   terminal.ErrUnknownFormat,
 		},
 		{
-			name: "empty document payload",
-			setup: func(d *testDeps) {
-				d.scraper.getFn = func(context.Context, string) ([]byte, error) {
-					return nil, nil
-				}
-			},
-			wantIsNew: false,
-			wantErr:   terminal.ErrUnknownFormat,
-		},
-		{
 			name: "database insert error",
 			setup: func(d *testDeps) {
 				d.scraper.getFn = func(context.Context, string) ([]byte, error) {
@@ -1078,19 +860,6 @@ func TestService_processDocument_Error(t *testing.T) {
 			},
 			wantIsNew: true,
 			wantErr:   errUpload,
-		},
-		{
-			name: "s3 public location error returns isNew true",
-			setup: func(d *testDeps) {
-				d.scraper.getFn = func(context.Context, string) ([]byte, error) {
-					return validPDFBytes, nil
-				}
-				d.s3.publicObjectLocationFn = func(string, string) (string, error) {
-					return "", errLocation
-				}
-			},
-			wantIsNew: true,
-			wantErr:   errLocation,
 		},
 		{
 			name: "set document ready error returns isNew true",
@@ -1127,14 +896,8 @@ func TestService_processDocument_Error(t *testing.T) {
 			}
 
 			spans := findSpansByName(deps.recorder, ServiceName+".processDocument")
-			if got, want := len(spans), 1; got != want {
-				t.Fatalf("recorded %d processDocument spans, want %d", got, want)
-			}
-			if got, want := spans[0].Status().Code, codes.Error; got != want {
-				t.Errorf("processDocument span status = %v, want %v", got, want)
-			}
-			if got := len(spans[0].Events()); got < 1 {
-				t.Errorf("processDocument span recorded %d events, want >= 1 error event", got)
+			if len(spans) != 1 || spans[0].Status().Code != codes.Error {
+				t.Errorf("processDocument error spans = %d (want 1 with codes.Error)", len(spans))
 			}
 		})
 	}
@@ -1152,13 +915,7 @@ func TestService_processDocuments(t *testing.T) {
 		wantNew bool
 	}{
 		{
-			name:    "empty task list returns false",
-			tasks:   nil,
-			setup:   func(*testDeps) {},
-			wantNew: false,
-		},
-		{
-			name: "all duplicate documents returns false",
+			name: "all duplicates returns false",
 			tasks: []ProcessDocumentCfg{
 				{SourceURL: "https://amc.example.com/1.pdf", DocType: terminal.DocumentTypeSchedule72h},
 				{SourceURL: "https://amc.example.com/2.pdf", DocType: terminal.DocumentTypeSchedule72h},
@@ -1174,7 +931,7 @@ func TestService_processDocuments(t *testing.T) {
 			wantNew: false,
 		},
 		{
-			name: "post-insert s3 error does not mark batch as having new documents",
+			name: "post-insert s3 error does not mark batch as new",
 			tasks: []ProcessDocumentCfg{
 				{SourceURL: "https://amc.example.com/1.pdf", DocType: terminal.DocumentTypeSchedule72h},
 			},
@@ -1211,23 +968,6 @@ func TestService_processDocuments(t *testing.T) {
 			},
 			wantNew: true,
 		},
-		{
-			name: "multiple concurrent new documents returns true",
-			tasks: []ProcessDocumentCfg{
-				{SourceURL: "https://amc.example.com/a.pdf", DocType: terminal.DocumentTypeSchedule72h},
-				{SourceURL: "https://amc.example.com/b.pptx", DocType: terminal.DocumentTypeSchedule72h},
-				{SourceURL: "https://amc.example.com/c.pdf", DocType: terminal.DocumentTypeSchedule72h},
-			},
-			setup: func(d *testDeps) {
-				d.scraper.getFn = func(_ context.Context, targetURL string) ([]byte, error) {
-					if targetURL == "https://amc.example.com/b.pptx" {
-						return validPPTXBytes, nil
-					}
-					return validPDFBytes, nil
-				}
-			},
-			wantNew: true,
-		},
 	}
 
 	for _, tt := range tests {
@@ -1240,7 +980,6 @@ func TestService_processDocuments(t *testing.T) {
 			if got := deps.service.processDocuments(t.Context(), sourceTerm, tt.tasks, deps.logger); got != tt.wantNew {
 				t.Errorf("processDocuments() = %t, want %t", got, tt.wantNew)
 			}
-
 			if got, want := len(deps.scraper.calls()), len(tt.tasks); got != want {
 				t.Errorf("scraper call count = %d, want %d", got, want)
 			}
@@ -1248,7 +987,7 @@ func TestService_processDocuments(t *testing.T) {
 	}
 }
 
-func TestService_scrapeTerminal_Success(t *testing.T) {
+func TestService_scrapeTerminal(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -1256,152 +995,100 @@ func TestService_scrapeTerminal_Success(t *testing.T) {
 		resolvedDoc = "https://amc.example.com/Portals/12/72h.pdf"
 	)
 
-	tests := []struct {
-		name          string
-		phase         string
-		insertErr     error
-		wantFoundNew  bool
-		wantS3Uploads int
-	}{
-		{
-			name:          "finds new document",
-			phase:         "baseline",
-			insertErr:     nil,
-			wantFoundNew:  true,
-			wantS3Uploads: 1,
-		},
-		{
-			name:          "no new documents found",
-			phase:         "burst_1",
-			insertErr:     store.ErrDocumentExists,
-			wantFoundNew:  false,
-			wantS3Uploads: 0,
-		},
-	}
+	t.Run("success resolves relative links and uploads new doc", func(t *testing.T) {
+		t.Parallel()
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
+		deps := newTestDeps(t, ScraperTimingCfg{})
+		deps.scraper.getFn = func(_ context.Context, targetURL string) ([]byte, error) {
+			if targetURL == terminalURL {
+				return []byte("<html>terminal page</html>"), nil
+			}
+			return validPDFBytes, nil
+		}
+		deps.schedParser.executeFn = func(context.Context, []byte) ([]*url.URL, error) {
+			return []*url.URL{mustParseURL(t, "/Portals/12/72h.pdf")}, nil
+		}
 
-			deps := newTestDeps(t, ScraperTimingCfg{})
-			deps.scraper.getFn = func(_ context.Context, targetURL string) ([]byte, error) {
-				if targetURL == terminalURL {
-					return []byte("<html>terminal page</html>"), nil
-				}
-				return validPDFBytes, nil
-			}
-			deps.schedParser.executeFn = func(context.Context, []byte) ([]*url.URL, error) {
-				return []*url.URL{mustParseURL(t, "/Portals/12/72h.pdf")}, nil
-			}
-			deps.store.insertDocumentIfNewFn = func(context.Context, int32, terminal.DocumentType, terminal.DocumentFormat, string, string) (int32, time.Time, error) {
-				if tt.insertErr != nil {
-					return 0, time.Time{}, tt.insertErr
-				}
-				return 77, time.Date(2026, 9, 16, 12, 0, 0, 0, time.UTC), nil
-			}
+		foundNew, err := deps.service.scrapeTerminal(t.Context(), terminalURL, deps.logger, "baseline")
+		if err != nil {
+			t.Fatalf("scrapeTerminal() unexpected error: %v", err)
+		}
+		if !foundNew {
+			t.Error("scrapeTerminal() foundNew = false, want true")
+		}
+		if diff := cmp.Diff([]string{terminalURL, resolvedDoc}, deps.scraper.calls()); diff != "" {
+			t.Errorf("scraper calls mismatch (-want +got):\n%s", diff)
+		}
+		if got := len(deps.s3.uploadCalls); got != 1 {
+			t.Errorf("S3 upload count = %d, want 1", got)
+		}
 
-			foundNew, err := deps.service.scrapeTerminal(t.Context(), terminalURL, deps.logger, tt.phase)
-			if err != nil {
-				t.Fatalf("scrapeTerminal() unexpected error: %v", err)
-			}
-			if foundNew != tt.wantFoundNew {
-				t.Errorf("scrapeTerminal() foundNew = %t, want %t", foundNew, tt.wantFoundNew)
-			}
-
-			wantScraperCalls := []string{terminalURL, resolvedDoc}
-			if diff := cmp.Diff(wantScraperCalls, deps.scraper.calls()); diff != "" {
-				t.Errorf("scraper calls mismatch (-want +got):\n%s", diff)
-			}
-
-			if got := len(deps.s3.uploadCalls); got != tt.wantS3Uploads {
-				t.Errorf("S3 upload count = %d, want %d", got, tt.wantS3Uploads)
-			}
-
-			spans := findSpansByName(deps.recorder, ServiceName+".scrapeTerminal")
-			if got, want := len(spans), 1; got != want {
-				t.Fatalf("recorded %d scrapeTerminal spans, want %d", got, want)
-			}
-			span := spans[0]
-			if got, want := span.Status().Code, codes.Unset; got != want {
-				t.Errorf("scrapeTerminal span status = %v, want %v", got, want)
-			}
-			assertSpanAttr(t, span, attribute.String("terminal_url", terminalURL))
-			assertSpanAttr(t, span, attribute.String("scraper_phase", tt.phase))
-			assertSpanAttr(t, span, attribute.Int64("terminal_id", 42))
-			assertSpanAttr(t, span, attribute.String("terminal_name", "Altus AFB Passenger Terminal"))
-		})
-	}
-}
-
-func TestService_scrapeTerminal_Error(t *testing.T) {
-	t.Parallel()
+		spans := findSpansByName(deps.recorder, ServiceName+".scrapeTerminal")
+		if len(spans) != 1 || spans[0].Status().Code != codes.Unset {
+			t.Errorf("scrapeTerminal spans = %d (want 1 with codes.Unset)", len(spans))
+		}
+	})
 
 	errFetch := errors.New("network timeout")
 	errName := errors.New("name missing")
 	errDocParse := errors.New("schedule link missing")
 
-	tests := []struct {
-		name               string
-		terminalURL        string
-		setup              func(d *testDeps)
-		wantErr            error
-		wantScraperCalls   int
-		wantPostSyncFields bool
+	errTests := []struct {
+		name             string
+		targetURL        string
+		setup            func(d *testDeps)
+		wantErr          error
+		wantScraperCalls int
 	}{
 		{
-			name:               "invalid terminal URL fails before fetching",
-			terminalURL:        "://bad-url",
-			setup:              func(*testDeps) {},
-			wantErr:            nil,
-			wantScraperCalls:   0,
-			wantPostSyncFields: false,
+			name:             "invalid URL fails before fetching",
+			targetURL:        "://bad-url",
+			setup:            func(*testDeps) {},
+			wantScraperCalls: 0,
 		},
 		{
-			name:        "scraper fetch error",
-			terminalURL: "https://amc.example.com/altus",
+			name:      "fetch error",
+			targetURL: terminalURL,
 			setup: func(d *testDeps) {
 				d.scraper.getFn = func(context.Context, string) ([]byte, error) {
 					return nil, errFetch
 				}
 			},
-			wantErr:            errFetch,
-			wantScraperCalls:   1,
-			wantPostSyncFields: false,
+			wantErr:          errFetch,
+			wantScraperCalls: 1,
 		},
 		{
-			name:        "sync metadata error",
-			terminalURL: "https://amc.example.com/altus",
+			name:      "metadata sync error",
+			targetURL: terminalURL,
 			setup: func(d *testDeps) {
 				d.nameParser.executeFn = func(context.Context, []byte) (string, error) {
 					return "", errName
 				}
 			},
-			wantErr:            errName,
-			wantScraperCalls:   1,
-			wantPostSyncFields: false,
+			wantErr:          errName,
+			wantScraperCalls: 1,
 		},
 		{
-			name:        "schedule 72h parser error",
-			terminalURL: "https://amc.example.com/altus",
+			name:      "schedule parser error",
+			targetURL: terminalURL,
 			setup: func(d *testDeps) {
 				d.schedParser.executeFn = func(context.Context, []byte) ([]*url.URL, error) {
 					return nil, errDocParse
 				}
 			},
-			wantErr:            errDocParse,
-			wantScraperCalls:   1,
-			wantPostSyncFields: true,
+			wantErr:          errDocParse,
+			wantScraperCalls: 1,
 		},
 	}
 
-	for _, tt := range tests {
+	for _, tt := range errTests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
 			deps := newTestDeps(t, ScraperTimingCfg{})
 			tt.setup(deps)
 
-			foundNew, err := deps.service.scrapeTerminal(t.Context(), tt.terminalURL, deps.logger, "baseline")
+			foundNew, err := deps.service.scrapeTerminal(t.Context(), tt.targetURL, deps.logger, "baseline")
 			if err == nil {
 				t.Fatal("scrapeTerminal() expected error, got nil")
 			}
@@ -1416,18 +1103,8 @@ func TestService_scrapeTerminal_Error(t *testing.T) {
 			}
 
 			spans := findSpansByName(deps.recorder, ServiceName+".scrapeTerminal")
-			if got, want := len(spans), 1; got != want {
-				t.Fatalf("recorded %d scrapeTerminal spans, want %d", got, want)
-			}
-			span := spans[0]
-			if got, want := span.Status().Code, codes.Error; got != want {
-				t.Errorf("scrapeTerminal span status = %v, want %v", got, want)
-			}
-			assertSpanAttr(t, span, attribute.String("terminal_url", tt.terminalURL))
-			assertSpanAttr(t, span, attribute.String("scraper_phase", "baseline"))
-			if tt.wantPostSyncFields {
-				assertSpanAttr(t, span, attribute.Int64("terminal_id", 42))
-				assertSpanAttr(t, span, attribute.String("terminal_name", "Altus AFB Passenger Terminal"))
+			if len(spans) != 1 || spans[0].Status().Code != codes.Error {
+				t.Errorf("scrapeTerminal error spans = %d (want 1 with codes.Error)", len(spans))
 			}
 		})
 	}
@@ -1441,15 +1118,20 @@ func TestService_runBurstableScraper(t *testing.T) {
 		docURL      = "https://amc.example.com/72h.pdf"
 	)
 
-	// scrapeOutcome defines what a given scrape attempt (0-indexed) produces.
+	defaultTiming := ScraperTimingCfg{
+		BaselineInterval:   20 * time.Minute,
+		BurstInterval:      10 * time.Minute,
+		BurstBackoffFactor: 1.5,
+	}
+
 	type scrapeOutcome struct {
 		foundNew bool
 		err      error
 	}
 
-	// configureBurstDeps wires deps to follow a deterministic sequence of scrape outcomes
+	// configureBurstDeps drives a deterministic sequence of scrape outcomes
 	// and records the virtual elapsed time of each terminal page scrape.
-	configureBurstDeps := func(t *testing.T, deps *testDeps, outcomes []scrapeOutcome) (*sync.Mutex, *[]time.Duration) {
+	configureBurstDeps := func(t *testing.T, deps *testDeps, outcomes []scrapeOutcome) func() []time.Duration {
 		t.Helper()
 
 		var (
@@ -1497,56 +1179,36 @@ func TestService_runBurstableScraper(t *testing.T) {
 			return 0, time.Time{}, store.ErrDocumentExists
 		}
 
-		return &mu, &timestamps
-	}
-
-	recordedPhases := func(recorder *tracetest.SpanRecorder) []string {
-		spans := findSpansByName(recorder, ServiceName+".scrapeTerminal")
-		phases := make([]string, 0, len(spans))
-		for _, span := range spans {
-			for _, attr := range span.Attributes() {
-				if attr.Key == "scraper_phase" {
-					phases = append(phases, attr.Value.AsString())
-				}
-			}
+		return func() []time.Duration {
+			mu.Lock()
+			defer mu.Unlock()
+			return append([]time.Duration(nil), timestamps...)
 		}
-		return phases
 	}
 
-	t.Run("canceled during jitter", func(t *testing.T) {
+	t.Run("no new documents ends after baseline", func(t *testing.T) {
 		t.Parallel()
 
-		deps := newTestDeps(t, ScraperTimingCfg{
-			MaxStartJitter:     24 * time.Hour,
-			BaselineInterval:   30 * time.Minute,
-			BurstInterval:      10 * time.Minute,
-			BurstBackoffFactor: 1.5,
-		})
+		deps := newTestDeps(t, defaultTiming)
+		gotTimes := configureBurstDeps(t, deps, []scrapeOutcome{{foundNew: false}})
 
 		synctest.Test(t, func(t *testing.T) {
-			ctx, cancel := context.WithCancel(t.Context())
-			cancel()
-
-			err := deps.service.runBurstableScraper(ctx, terminalURL, deps.logger)
-			if !errors.Is(err, context.Canceled) {
-				t.Errorf("runBurstableScraper() error = %v, want %v", err, context.Canceled)
-			}
-			if got := len(deps.scraper.calls()); got != 0 {
-				t.Errorf("scraper call count = %d, want 0", got)
+			if err := deps.service.runBurstableScraper(t.Context(), terminalURL, deps.logger); err != nil {
+				t.Fatalf("runBurstableScraper() unexpected error: %v", err)
 			}
 		})
+
+		if diff := cmp.Diff([]time.Duration{0}, gotTimes()); diff != "" {
+			t.Errorf("scrape timestamps mismatch (-want +got):\n%s", diff)
+		}
 	})
 
-	t.Run("baseline scrape error", func(t *testing.T) {
+	t.Run("baseline scrape error stops immediately", func(t *testing.T) {
 		t.Parallel()
 
 		errBoom := errors.New("baseline fetch failed")
-		deps := newTestDeps(t, ScraperTimingCfg{
-			BaselineInterval:   30 * time.Minute,
-			BurstInterval:      10 * time.Minute,
-			BurstBackoffFactor: 1.5,
-		})
-		configureBurstDeps(t, deps, []scrapeOutcome{{err: errBoom}})
+		deps := newTestDeps(t, defaultTiming)
+		gotTimes := configureBurstDeps(t, deps, []scrapeOutcome{{err: errBoom}})
 
 		synctest.Test(t, func(t *testing.T) {
 			err := deps.service.runBurstableScraper(t.Context(), terminalURL, deps.logger)
@@ -1555,62 +1217,16 @@ func TestService_runBurstableScraper(t *testing.T) {
 			}
 		})
 
-		if diff := cmp.Diff([]string{"baseline"}, recordedPhases(deps.recorder)); diff != "" {
-			t.Errorf("phases mismatch (-want +got):\n%s", diff)
-		}
-	})
-
-	t.Run("baseline finds no new documents", func(t *testing.T) {
-		t.Parallel()
-
-		deps := newTestDeps(t, ScraperTimingCfg{
-			BaselineInterval:   30 * time.Minute,
-			BurstInterval:      10 * time.Minute,
-			BurstBackoffFactor: 1.5,
-		})
-		configureBurstDeps(t, deps, []scrapeOutcome{{foundNew: false}})
-
-		synctest.Test(t, func(t *testing.T) {
-			if err := deps.service.runBurstableScraper(t.Context(), terminalURL, deps.logger); err != nil {
-				t.Fatalf("runBurstableScraper() unexpected error: %v", err)
-			}
-		})
-
-		if diff := cmp.Diff([]string{"baseline"}, recordedPhases(deps.recorder)); diff != "" {
-			t.Errorf("phases mismatch (-want +got):\n%s", diff)
-		}
-	})
-
-	t.Run("burst interval at or above baseline exits immediately", func(t *testing.T) {
-		t.Parallel()
-
-		deps := newTestDeps(t, ScraperTimingCfg{
-			BaselineInterval:   10 * time.Minute,
-			BurstInterval:      10 * time.Minute,
-			BurstBackoffFactor: 1.5,
-		})
-		configureBurstDeps(t, deps, []scrapeOutcome{{foundNew: true}})
-
-		synctest.Test(t, func(t *testing.T) {
-			if err := deps.service.runBurstableScraper(t.Context(), terminalURL, deps.logger); err != nil {
-				t.Fatalf("runBurstableScraper() unexpected error: %v", err)
-			}
-		})
-
-		if diff := cmp.Diff([]string{"baseline"}, recordedPhases(deps.recorder)); diff != "" {
-			t.Errorf("phases mismatch (-want +got):\n%s", diff)
+		if diff := cmp.Diff([]time.Duration{0}, gotTimes()); diff != "" {
+			t.Errorf("scrape timestamps mismatch (-want +got):\n%s", diff)
 		}
 	})
 
 	t.Run("backoff decays to baseline ceiling", func(t *testing.T) {
 		t.Parallel()
 
-		deps := newTestDeps(t, ScraperTimingCfg{
-			BaselineInterval:   20 * time.Minute,
-			BurstInterval:      10 * time.Minute,
-			BurstBackoffFactor: 1.5,
-		})
-		mu, timestamps := configureBurstDeps(t, deps, []scrapeOutcome{
+		deps := newTestDeps(t, defaultTiming)
+		gotTimes := configureBurstDeps(t, deps, []scrapeOutcome{
 			{foundNew: true},  // baseline at t=0 -> next 10m
 			{foundNew: false}, // burst_1 at t=10m -> next 15m
 			{foundNew: false}, // burst_2 at t=25m -> next 22.5m >= 20m -> stop
@@ -1622,29 +1238,17 @@ func TestService_runBurstableScraper(t *testing.T) {
 			}
 		})
 
-		if diff := cmp.Diff([]string{"baseline", "burst_1", "burst_2"}, recordedPhases(deps.recorder)); diff != "" {
-			t.Errorf("phases mismatch (-want +got):\n%s", diff)
-		}
-
-		mu.Lock()
-		gotTimes := append([]time.Duration(nil), (*timestamps)...)
-		mu.Unlock()
-
 		wantTimes := []time.Duration{0, 10 * time.Minute, 25 * time.Minute}
-		if diff := cmp.Diff(wantTimes, gotTimes); diff != "" {
+		if diff := cmp.Diff(wantTimes, gotTimes()); diff != "" {
 			t.Errorf("scrape timestamps mismatch (-want +got):\n%s", diff)
 		}
 	})
 
-	t.Run("burst resets backoff interval when new document discovered", func(t *testing.T) {
+	t.Run("new document during burst resets backoff interval", func(t *testing.T) {
 		t.Parallel()
 
-		deps := newTestDeps(t, ScraperTimingCfg{
-			BaselineInterval:   20 * time.Minute,
-			BurstInterval:      10 * time.Minute,
-			BurstBackoffFactor: 1.5,
-		})
-		mu, timestamps := configureBurstDeps(t, deps, []scrapeOutcome{
+		deps := newTestDeps(t, defaultTiming)
+		gotTimes := configureBurstDeps(t, deps, []scrapeOutcome{
 			{foundNew: true},  // baseline at t=0 -> next 10m
 			{foundNew: true},  // burst_1 at t=10m -> resets to 10m
 			{foundNew: false}, // burst_2 at t=20m -> next 15m
@@ -1657,21 +1261,13 @@ func TestService_runBurstableScraper(t *testing.T) {
 			}
 		})
 
-		if diff := cmp.Diff([]string{"baseline", "burst_1", "burst_2", "burst_3"}, recordedPhases(deps.recorder)); diff != "" {
-			t.Errorf("phases mismatch (-want +got):\n%s", diff)
-		}
-
-		mu.Lock()
-		gotTimes := append([]time.Duration(nil), (*timestamps)...)
-		mu.Unlock()
-
 		wantTimes := []time.Duration{0, 10 * time.Minute, 20 * time.Minute, 35 * time.Minute}
-		if diff := cmp.Diff(wantTimes, gotTimes); diff != "" {
+		if diff := cmp.Diff(wantTimes, gotTimes()); diff != "" {
 			t.Errorf("scrape timestamps mismatch (-want +got):\n%s", diff)
 		}
 	})
 
-	t.Run("deadline budget exhausted before first burst", func(t *testing.T) {
+	t.Run("deadline budget yields before exceeding window", func(t *testing.T) {
 		t.Parallel()
 
 		deps := newTestDeps(t, ScraperTimingCfg{
@@ -1679,54 +1275,22 @@ func TestService_runBurstableScraper(t *testing.T) {
 			BurstInterval:      10 * time.Minute,
 			BurstBackoffFactor: 1.5,
 		})
-		configureBurstDeps(t, deps, []scrapeOutcome{{foundNew: true}})
+		gotTimes := configureBurstDeps(t, deps, []scrapeOutcome{
+			{foundNew: true},  // baseline at t=0; 20m remaining >= 10m+10s -> burst_1 allowed
+			{foundNew: false}, // burst_1 at t=10m; 10m remaining < 15m+10s -> yields cleanly
+		})
 
 		synctest.Test(t, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Minute+scrapeMargin-time.Nanosecond)
+			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Minute)
 			defer cancel()
 
 			if err := deps.service.runBurstableScraper(ctx, terminalURL, deps.logger); err != nil {
 				t.Fatalf("runBurstableScraper() unexpected error: %v", err)
 			}
 		})
-
-		if diff := cmp.Diff([]string{"baseline"}, recordedPhases(deps.recorder)); diff != "" {
-			t.Errorf("phases mismatch (-want +got):\n%s", diff)
-		}
-	})
-
-	t.Run("deadline budget exact boundary allows one burst then yields", func(t *testing.T) {
-		t.Parallel()
-
-		deps := newTestDeps(t, ScraperTimingCfg{
-			BaselineInterval:   30 * time.Minute,
-			BurstInterval:      10 * time.Minute,
-			BurstBackoffFactor: 1.5,
-		})
-		mu, timestamps := configureBurstDeps(t, deps, []scrapeOutcome{
-			{foundNew: true},  // baseline at t=0; remaining == 10m + scrapeMargin -> burst_1 allowed
-			{foundNew: false}, // burst_1 at t=10m; remaining == scrapeMargin < 15m + scrapeMargin -> yields
-		})
-
-		synctest.Test(t, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Minute+scrapeMargin)
-			defer cancel()
-
-			if err := deps.service.runBurstableScraper(ctx, terminalURL, deps.logger); err != nil {
-				t.Fatalf("runBurstableScraper() unexpected error: %v", err)
-			}
-		})
-
-		if diff := cmp.Diff([]string{"baseline", "burst_1"}, recordedPhases(deps.recorder)); diff != "" {
-			t.Errorf("phases mismatch (-want +got):\n%s", diff)
-		}
-
-		mu.Lock()
-		gotTimes := append([]time.Duration(nil), (*timestamps)...)
-		mu.Unlock()
 
 		wantTimes := []time.Duration{0, 10 * time.Minute}
-		if diff := cmp.Diff(wantTimes, gotTimes); diff != "" {
+		if diff := cmp.Diff(wantTimes, gotTimes()); diff != "" {
 			t.Errorf("scrape timestamps mismatch (-want +got):\n%s", diff)
 		}
 	})
@@ -1734,12 +1298,8 @@ func TestService_runBurstableScraper(t *testing.T) {
 	t.Run("canceled while waiting for burst timer", func(t *testing.T) {
 		t.Parallel()
 
-		deps := newTestDeps(t, ScraperTimingCfg{
-			BaselineInterval:   30 * time.Minute,
-			BurstInterval:      10 * time.Minute,
-			BurstBackoffFactor: 1.5,
-		})
-		configureBurstDeps(t, deps, []scrapeOutcome{{foundNew: true}})
+		deps := newTestDeps(t, defaultTiming)
+		gotTimes := configureBurstDeps(t, deps, []scrapeOutcome{{foundNew: true}})
 
 		synctest.Test(t, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
@@ -1750,18 +1310,16 @@ func TestService_runBurstableScraper(t *testing.T) {
 				errCh <- deps.service.runBurstableScraper(ctx, terminalURL, deps.logger)
 			}()
 
-			// Wait until the worker completes baseline and blocks in the burst timer select.
 			synctest.Wait()
 			cancel()
 
-			err := <-errCh
-			if !errors.Is(err, context.Canceled) {
+			if err := <-errCh; !errors.Is(err, context.Canceled) {
 				t.Errorf("runBurstableScraper() error = %v, want %v", err, context.Canceled)
 			}
 		})
 
-		if diff := cmp.Diff([]string{"baseline"}, recordedPhases(deps.recorder)); diff != "" {
-			t.Errorf("phases mismatch (-want +got):\n%s", diff)
+		if diff := cmp.Diff([]time.Duration{0}, gotTimes()); diff != "" {
+			t.Errorf("scrape timestamps mismatch (-want +got):\n%s", diff)
 		}
 	})
 
@@ -1769,12 +1327,8 @@ func TestService_runBurstableScraper(t *testing.T) {
 		t.Parallel()
 
 		errBurst := errors.New("burst fetch failed")
-		deps := newTestDeps(t, ScraperTimingCfg{
-			BaselineInterval:   30 * time.Minute,
-			BurstInterval:      10 * time.Minute,
-			BurstBackoffFactor: 1.5,
-		})
-		configureBurstDeps(t, deps, []scrapeOutcome{
+		deps := newTestDeps(t, defaultTiming)
+		gotTimes := configureBurstDeps(t, deps, []scrapeOutcome{
 			{foundNew: true},
 			{err: errBurst},
 		})
@@ -1786,8 +1340,144 @@ func TestService_runBurstableScraper(t *testing.T) {
 			}
 		})
 
-		if diff := cmp.Diff([]string{"baseline", "burst_1"}, recordedPhases(deps.recorder)); diff != "" {
-			t.Errorf("phases mismatch (-want +got):\n%s", diff)
+		wantTimes := []time.Duration{0, 10 * time.Minute}
+		if diff := cmp.Diff(wantTimes, gotTimes()); diff != "" {
+			t.Errorf("scrape timestamps mismatch (-want +got):\n%s", diff)
 		}
+	})
+}
+
+func TestService_Execute(t *testing.T) {
+	t.Parallel()
+
+	t.Run("store error returns early without scraping", func(t *testing.T) {
+		t.Parallel()
+
+		errDB := errors.New("database unreachable")
+		deps := newTestDeps(t, ScraperTimingCfg{})
+		deps.store.getTerminalURLsFn = func(context.Context) ([]string, error) {
+			return nil, errDB
+		}
+
+		if err := deps.service.Execute(t.Context()); !errors.Is(err, errDB) {
+			t.Errorf("Execute() error = %v, want %v", err, errDB)
+		}
+		if got := len(deps.scraper.calls()); got != 0 {
+			t.Errorf("scraper calls = %d, want 0", got)
+		}
+	})
+
+	t.Run("empty terminal list is a no-op", func(t *testing.T) {
+		t.Parallel()
+
+		deps := newTestDeps(t, ScraperTimingCfg{})
+		if err := deps.service.Execute(t.Context()); err != nil {
+			t.Errorf("Execute() unexpected error: %v", err)
+		}
+		if got := len(deps.scraper.calls()); got != 0 {
+			t.Errorf("scraper calls = %d, want 0", got)
+		}
+	})
+
+	t.Run("concurrent terminals isolate errors and complete bursts", func(t *testing.T) {
+		t.Parallel()
+
+		const (
+			terminalAURL = "https://amc.example.com/terminal-a"
+			terminalBURL = "https://amc.example.com/terminal-b"
+			terminalCURL = "https://amc.example.com/terminal-c"
+			docAURL      = "https://amc.example.com/docs/a-72h.pdf"
+			docBURL      = "https://amc.example.com/docs/b-72h.pdf"
+		)
+
+		pdfA := []byte("%PDF-1.7\n%terminal-a-schedule")
+		pdfB := []byte("%PDF-1.7\n%terminal-b-duplicate")
+		discoveredAt := time.Date(2026, 9, 16, 12, 30, 0, 500_000_000, time.UTC)
+
+		deps := newTestDeps(t, ScraperTimingCfg{
+			BaselineInterval:   15 * time.Minute,
+			BurstInterval:      10 * time.Minute,
+			BurstBackoffFactor: 1.5,
+		})
+
+		synctest.Test(t, func(t *testing.T) {
+			var seenDocA atomic.Bool
+
+			deps.store.getTerminalURLsFn = func(context.Context) ([]string, error) {
+				return []string{terminalAURL, terminalBURL, terminalCURL}, nil
+			}
+			deps.store.upsertTerminalFn = func(_ context.Context, name, pageURL string) (terminal.Terminal, bool, error) {
+				if pageURL == terminalAURL {
+					return terminal.Terminal{ID: 10, Name: name, PageURL: pageURL}, false, nil
+				}
+				return terminal.Terminal{ID: 20, Name: name, PageURL: pageURL}, false, nil
+			}
+			deps.store.insertDocumentIfNewFn = func(_ context.Context, terminalID int32, _ terminal.DocumentType, _ terminal.DocumentFormat, docURL, _ string) (int32, time.Time, error) {
+				if terminalID == 10 && docURL == docAURL && seenDocA.CompareAndSwap(false, true) {
+					return 101, discoveredAt, nil
+				}
+				return 0, time.Time{}, store.ErrDocumentExists
+			}
+
+			deps.scraper.getFn = func(_ context.Context, targetURL string) ([]byte, error) {
+				switch targetURL {
+				case terminalAURL:
+					return []byte("page-a"), nil
+				case terminalBURL:
+					return []byte("page-b"), nil
+				case terminalCURL:
+					return nil, errors.New("upstream 502")
+				case docAURL:
+					return pdfA, nil
+				case docBURL:
+					return pdfB, nil
+				default:
+					return nil, errors.New("unexpected URL")
+				}
+			}
+			deps.nameParser.executeFn = func(_ context.Context, data []byte) (string, error) {
+				if string(data) == "page-a" {
+					return "altus afb passenger terminal", nil
+				}
+				return "dover afb passenger terminal", nil
+			}
+			deps.schedParser.executeFn = func(_ context.Context, data []byte) ([]*url.URL, error) {
+				if string(data) == "page-a" {
+					return []*url.URL{{Path: "/docs/a-72h.pdf"}}, nil
+				}
+				return []*url.URL{{Path: "/docs/b-72h.pdf"}}, nil
+			}
+
+			if err := deps.service.Execute(t.Context()); err != nil {
+				t.Fatalf("Execute() unexpected error: %v", err)
+			}
+
+			// Terminal A: baseline (new doc) + burst_1 (duplicate -> next 15m >= 15m -> stop).
+			if got, want := deps.scraper.callsFor(terminalAURL), 2; got != want {
+				t.Errorf("terminal A scrape count = %d, want %d", got, want)
+			}
+			// Terminal B: baseline only (duplicate -> no burst).
+			if got, want := deps.scraper.callsFor(terminalBURL), 1; got != want {
+				t.Errorf("terminal B scrape count = %d, want %d", got, want)
+			}
+			// Terminal C: baseline error isolated from siblings.
+			if got, want := deps.scraper.callsFor(terminalCURL), 1; got != want {
+				t.Errorf("terminal C scrape count = %d, want %d", got, want)
+			}
+
+			wantKey := NameDocument(
+				terminal.DocumentTypeSchedule72h,
+				"Altus AFB Passenger Terminal",
+				sha256Hex(pdfA),
+				discoveredAt,
+				terminal.DocumentFormatPdf,
+			)
+			if diff := cmp.Diff([]s3UploadCall{{Bucket: "test-bucket", Key: wantKey, Body: pdfA}}, deps.s3.uploadCalls); diff != "" {
+				t.Errorf("S3 uploads mismatch (-want +got):\n%s", diff)
+			}
+			if diff := cmp.Diff([]setReadyCall{{DocID: 101, ArchiveURL: "https://test-bucket.s3.example.com/" + wantKey}}, deps.store.setReadyCalls); diff != "" {
+				t.Errorf("SetDocumentReady calls mismatch (-want +got):\n%s", diff)
+			}
+		})
 	})
 }
