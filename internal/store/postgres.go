@@ -82,6 +82,7 @@ func (p *PostgresAdapter) SaveTerminalURLs(ctx context.Context, terminalURLs []s
 	return nil
 }
 
+// GetTerminalURLs returns all discovered terminal URLs stored in the database.
 func (p *PostgresAdapter) GetTerminalURLs(ctx context.Context) (urls []string, err error) {
 	ctx, span := p.tracer.Start(ctx, PostgresAdapterName+".GetTerminalURLs")
 	defer func() {
@@ -100,6 +101,7 @@ func (p *PostgresAdapter) GetTerminalURLs(ctx context.Context) (urls []string, e
 	return urls, nil
 }
 
+// UpsertTerminal inserts a terminal or updates last_checked_at on a page_url conflict, preserving the existing name.
 func (p *PostgresAdapter) UpsertTerminal(ctx context.Context, name, url string) (terminalResult terminal.Terminal, isNew bool, err error) {
 	ctx, span := p.tracer.Start(ctx, PostgresAdapterName+".UpsertTerminal")
 	defer func() {
@@ -128,6 +130,7 @@ func (p *PostgresAdapter) UpsertTerminal(ctx context.Context, name, url string) 
 	}, result.IsNew, nil
 }
 
+// UpsertTerminalReview creates a pending terminal review or overwrites an existing pending review for the terminal.
 func (p *PostgresAdapter) UpsertTerminalReview(ctx context.Context, cfg terminal.ReviewCfg) (err error) {
 	ctx, span := p.tracer.Start(ctx, PostgresAdapterName+".UpsertTerminalReview")
 	defer func() {
@@ -178,10 +181,12 @@ func mapDocFormatToDb(df terminal.DocumentFormat) (dbgen.DocumentFormat, error) 
 	}
 }
 
+// InsertDocumentIfNew inserts a pending terminal document and returns its ID and discovery timestamp,
+// or ErrDocumentExists if a document with the same hash already exists.
 func (p *PostgresAdapter) InsertDocumentIfNew(ctx context.Context, terminalID int32, docType terminal.DocumentType, docFormat terminal.DocumentFormat, docURL, hash string) (docID int32, discoveredAt time.Time, err error) {
 	ctx, span := p.tracer.Start(ctx, PostgresAdapterName+".InsertDocumentIfNew")
 	defer func() {
-		if err != nil {
+		if err != nil && !errors.Is(err, ErrDocumentExists) {
 			span.RecordError(err)
 			span.SetStatus(codes.Error, err.Error())
 		}
@@ -219,6 +224,8 @@ func (p *PostgresAdapter) InsertDocumentIfNew(ctx context.Context, terminalID in
 	return result.ID, result.DiscoveredAt, nil
 }
 
+// SetDocumentReady marks a pending document as ready and records its archive URL.
+// It is a no-op if the document does not exist or is not pending.
 func (p *PostgresAdapter) SetDocumentReady(ctx context.Context, docID int32, archiveURL string) (err error) {
 	ctx, span := p.tracer.Start(ctx, PostgresAdapterName+".SetDocumentReady")
 	defer func() {
