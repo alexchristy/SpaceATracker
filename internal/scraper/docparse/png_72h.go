@@ -18,7 +18,9 @@ type png72h struct {
 	signature *regexp.Regexp
 }
 
-func NewPng72h() *png72h {
+// NewPng72h returns a Strategy that locates 72-hour schedule links wrapped around an image whose
+// src matches a 72-hour PNG filename pattern.
+func NewPng72h() Strategy {
 	return &png72h{
 		signature: png72hRegex,
 	}

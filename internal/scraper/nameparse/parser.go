@@ -1,3 +1,4 @@
+// Package nameparse extracts Space-A terminal names from AMC terminal HTML pages using pluggable parsing strategies.
 package nameparse
 
 import (
@@ -11,6 +12,7 @@ import (
 	"github.com/alexchristy/SpaceATracker/internal/match"
 )
 
+// ErrUnknownFormat is returned when no registered strategy extracts a recognized terminal name from the HTML payload.
 var ErrUnknownFormat = errors.New("unknown name format")
 
 var terminalNameSuffixes = []string{
@@ -24,17 +26,20 @@ var terminalNameSuffixes = []string{
 	"air national guard",
 }
 
+// Strategy defines a single HTML parsing heuristic for extracting a raw terminal name.
 type Strategy interface {
 	Name() string
 	Match(data []byte) bool
 	Parse(data []byte) (val string, ok bool, err error)
 }
 
+// Parser runs registered terminal name parsing strategies in order and records success metrics.
 type Parser struct {
 	strategies     []Strategy
 	successCounter metric.Int64Counter
 }
 
+// NewParser constructs a Parser instrumented with an OpenTelemetry success counter on meter.
 func NewParser(meter metric.Meter) (*Parser, error) {
 	counter, err := meter.Int64Counter(
 		"name_parser_strategy_success_total",
@@ -49,10 +54,13 @@ func NewParser(meter metric.Meter) (*Parser, error) {
 	}, nil
 }
 
+// Register appends s to the ordered list of strategies attempted by Execute.
 func (p *Parser) Register(s Strategy) {
 	p.strategies = append(p.strategies, s)
 }
 
+// Execute evaluates registered strategies in order and returns the first extracted name matching
+// a recognized terminal suffix, or ErrUnknownFormat if none succeeds.
 func (p *Parser) Execute(ctx context.Context, data []byte) (string, error) {
 	for _, s := range p.strategies {
 		// Light weight check before attempting to parse
@@ -68,7 +76,7 @@ func (p *Parser) Execute(ctx context.Context, data []byte) (string, error) {
 			continue
 		}
 
-		// Quality check for prefered names
+		// Quality check for preferred names
 		if !match.AnySuffix(name, terminalNameSuffixes) {
 			continue
 		}

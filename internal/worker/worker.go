@@ -121,7 +121,7 @@ func (w *TimedWorker) nextSleep(ctx context.Context, nextWindow time.Time) (time
 	}
 
 	w.cfg.Logger.WarnContext(ctx, "timed worker overran cycle; executing next run after minimum cooldown",
-		slog.Duration("minCooldown", w.cfg.MinCooldown),
+		slog.Duration("min_cooldown", w.cfg.MinCooldown),
 	)
 	return w.cfg.MinCooldown, time.Now().Add(w.cfg.MinCooldown)
 }

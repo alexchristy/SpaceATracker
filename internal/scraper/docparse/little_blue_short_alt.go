@@ -17,7 +17,9 @@ type littleBlueShortAlt struct {
 	signature []byte
 }
 
-func NewLittleBlueShortAlt() *littleBlueShortAlt {
+// NewLittleBlueShortAlt returns a Strategy that locates 72-hour schedule links wrapped around an
+// image with the alt attribute "72-Hour Schedule".
+func NewLittleBlueShortAlt() Strategy {
 	return &littleBlueShortAlt{
 		signature: []byte(`alt="72-Hour Schedule"`),
 	}

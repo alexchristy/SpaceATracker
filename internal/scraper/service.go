@@ -29,11 +29,13 @@ import (
 )
 
 // ServiceName is the canonical name of the scraper service in logging and telemetry spans.
-const (
-	ServiceName            = "scraper"
-	scrapeMargin           = 10 * time.Second
-	S3SafeTimeMillisFormat = "2006-01-02T15-04-05.000Z"
-)
+const ServiceName = "scraper"
+
+// S3SafeTimeMillisFormat is an RFC3339-like UTC timestamp layout with hyphens in place of colons
+// so document object keys remain S3-safe and lexicographically sortable.
+const S3SafeTimeMillisFormat = "2006-01-02T15-04-05.000Z"
+
+const scrapeMargin = 10 * time.Second
 
 // Store defines the persistence contract for scraped terminals.
 type Store interface {
@@ -49,18 +51,20 @@ type Scraper interface {
 	Get(ctx context.Context, URL string) ([]byte, error)
 }
 
+// S3Client defines the object storage contract for archiving scraped documents.
 type S3Client interface {
-	UploadFile(ctx context.Context, bucketName string, key string, file io.Reader) error
+	UploadFile(ctx context.Context, bucketName, key string, file io.Reader) error
 	PublicObjectLocation(bucket, key string) (string, error)
 }
 
+// Parsers bundles the HTML parsers used to extract terminal metadata and schedule URLs.
 type Parsers struct {
 	Name        NameParser
 	Schedule72h DocumentParser
 }
 
-type ScraperTimingCfg struct {
-	// In seconds
+// TimingConfig configures baseline cadence, jitter, and burst backoff for terminal scraping.
+type TimingConfig struct {
 	MaxStartJitter     time.Duration
 	BaselineInterval   time.Duration
 	BurstInterval      time.Duration
@@ -73,19 +77,20 @@ type Service struct {
 	scraper    Scraper
 	s3         S3Client
 	bucketName string
-	timing     ScraperTimingCfg
+	timing     TimingConfig
 	tracer     trace.Tracer
 	meter      metric.Meter
 	logger     *slog.Logger
 	parsers    Parsers
 }
 
-type ScraperSvcCfg struct {
+// ServiceConfig holds the dependencies and settings required to construct a Service.
+type ServiceConfig struct {
 	Store      Store
 	Scraper    Scraper
 	S3Client   S3Client
 	BucketName string
-	TimingCfg  ScraperTimingCfg
+	Timing     TimingConfig
 	Tracer     trace.Tracer
 	Meter      metric.Meter
 	Logger     *slog.Logger
@@ -93,7 +98,7 @@ type ScraperSvcCfg struct {
 }
 
 // NewService constructs a scraper service with required dependencies.
-func NewService(cfg *ScraperSvcCfg) (*Service, error) {
+func NewService(cfg *ServiceConfig) (*Service, error) {
 	var parsers Parsers
 	if cfg.Parsers != nil {
 		parsers = *cfg.Parsers
@@ -120,7 +125,7 @@ func NewService(cfg *ScraperSvcCfg) (*Service, error) {
 		scraper:    cfg.Scraper,
 		s3:         cfg.S3Client,
 		bucketName: cfg.BucketName,
-		timing:     cfg.TimingCfg,
+		timing:     cfg.Timing,
 		tracer:     cfg.Tracer,
 		meter:      cfg.Meter,
 		logger:     cfg.Logger,
@@ -128,14 +133,17 @@ func NewService(cfg *ScraperSvcCfg) (*Service, error) {
 	}, nil
 }
 
+// NameParser extracts a raw terminal name from a scraped terminal HTML page.
 type NameParser interface {
 	Execute(ctx context.Context, data []byte) (string, error)
 }
 
+// DocumentParser extracts schedule document URLs from a scraped terminal HTML page.
 type DocumentParser interface {
 	Execute(ctx context.Context, data []byte) ([]*url.URL, error)
 }
 
+// NewDefaultNameParser constructs a terminal name parser registered with the default strategies.
 func NewDefaultNameParser(meter metric.Meter) (*nameparse.Parser, error) {
 	p, err := nameparse.NewParser(meter)
 	if err != nil {
@@ -148,6 +156,7 @@ func NewDefaultNameParser(meter metric.Meter) (*nameparse.Parser, error) {
 	return p, nil
 }
 
+// NewDefaultSchedule72hParser constructs a 72-hour schedule parser registered with the default strategies.
 func NewDefaultSchedule72hParser(meter metric.Meter) (*docparse.Parser, error) {
 	p, err := docparse.NewParser(meter)
 	if err != nil {
@@ -162,6 +171,7 @@ func NewDefaultSchedule72hParser(meter metric.Meter) (*docparse.Parser, error) {
 	return p, nil
 }
 
+// Execute loads discovered terminal URLs and runs a concurrent burstable scrape worker for each terminal.
 func (s *Service) Execute(ctx context.Context) (err error) {
 	// Fetch discovered terminal URLs
 	urls, err := s.store.GetTerminalURLs(ctx)
@@ -178,7 +188,7 @@ func (s *Service) Execute(ctx context.Context) (err error) {
 	for _, terminalURL := range urls {
 		wg.Add(1)
 
-		cycleID := fmt.Sprintf("%016x", rand.Uint64())
+		cycleID := fmt.Sprintf("%016x", rand.Uint64()) //nolint:gosec // Non-cryptographic correlation ID for structured logs.
 		taskLogger := s.logger.With(
 			slog.String("terminal_url", terminalURL),
 			slog.String("cycle_id", cycleID),
@@ -261,7 +271,7 @@ func (s *Service) runBurstableScraper(ctx context.Context, terminalURL string, l
 	}
 }
 
-func (t ScraperTimingCfg) nextBurstInterval(current time.Duration, foundNew bool) time.Duration {
+func (t TimingConfig) nextBurstInterval(current time.Duration, foundNew bool) time.Duration {
 	if foundNew {
 		return t.BurstInterval
 	}
@@ -274,7 +284,7 @@ func waitJitter(ctx context.Context, maxJitter time.Duration, logger *slog.Logge
 		return nil
 	}
 
-	jitter := rand.N(maxJitter)
+	jitter := rand.N(maxJitter) //nolint:gosec // Non-cryptographic jitter for scrape scheduling.
 	logger.DebugContext(ctx, "selected jitter wait", slog.Duration("jitter", jitter))
 
 	timer := time.NewTimer(jitter)
@@ -350,14 +360,14 @@ func (s *Service) scrapeTerminal(ctx context.Context, terminalURL string, logger
 	return foundNew, nil
 }
 
-func (s *Service) processDocuments(ctx context.Context, sourceTerminal terminal.Terminal, tasks []ProcessDocumentCfg, logger *slog.Logger) bool {
+func (s *Service) processDocuments(ctx context.Context, sourceTerminal terminal.Terminal, tasks []documentTask, logger *slog.Logger) bool {
 	var wg sync.WaitGroup
 	var hasNew atomic.Bool
 
 	for _, docTask := range tasks {
 		wg.Add(1)
 
-		go func(task ProcessDocumentCfg) {
+		go func(task documentTask) {
 			defer wg.Done()
 
 			taskLogger := logger.With(
@@ -443,15 +453,15 @@ func evalTerminalReview(curr terminal.Terminal, isNew bool, scrapedName string) 
 	return terminal.ReviewCfg{}, false
 }
 
-type ProcessDocumentCfg struct {
+type documentTask struct {
 	SourceURL string
 	DocType   terminal.DocumentType
 }
 
-func resolveDocumentTasks(baseURL *url.URL, docType terminal.DocumentType, rawURLs []*url.URL) []ProcessDocumentCfg {
-	tasks := make([]ProcessDocumentCfg, 0, len(rawURLs))
+func resolveDocumentTasks(baseURL *url.URL, docType terminal.DocumentType, rawURLs []*url.URL) []documentTask {
+	tasks := make([]documentTask, 0, len(rawURLs))
 	for _, rawURL := range rawURLs {
-		tasks = append(tasks, ProcessDocumentCfg{
+		tasks = append(tasks, documentTask{
 			SourceURL: baseURL.ResolveReference(rawURL).String(),
 			DocType:   docType,
 		})
@@ -459,7 +469,7 @@ func resolveDocumentTasks(baseURL *url.URL, docType terminal.DocumentType, rawUR
 	return tasks
 }
 
-func (s *Service) processDocument(ctx context.Context, sourceTerminal terminal.Terminal, docCfg ProcessDocumentCfg, logger *slog.Logger) (isNew bool, err error) {
+func (s *Service) processDocument(ctx context.Context, sourceTerminal terminal.Terminal, docCfg documentTask, logger *slog.Logger) (isNew bool, err error) {
 	// Start telemetry trace
 	ctx, span := s.tracer.Start(ctx, ServiceName+".processDocument")
 	defer func() {
@@ -530,10 +540,12 @@ func (s *Service) processDocument(ctx context.Context, sourceTerminal terminal.T
 	return true, nil
 }
 
+// FormatSortableTime formats t in UTC using S3SafeTimeMillisFormat.
 func FormatSortableTime(t time.Time) string {
 	return t.UTC().Format(S3SafeTimeMillisFormat)
 }
 
+// NameDocument constructs the deterministic S3 object key for a scraped terminal document.
 func NameDocument(docType terminal.DocumentType, terminalName, hash string, discoveredAt time.Time, format terminal.DocumentFormat) string {
 	return fmt.Sprintf(
 		"%s-%s-%s-%s.%s",

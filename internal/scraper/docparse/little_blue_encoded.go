@@ -18,7 +18,9 @@ type littleBlueEncoded struct {
 	signature []byte
 }
 
-func NewLittleBlueEncoded() *littleBlueEncoded {
+// NewLittleBlueEncoded returns a Strategy that locates 72-hour schedule links wrapped around an
+// image whose URL-encoded src ends with "72-Hour%20schedule%20little%20Blue.jpg".
+func NewLittleBlueEncoded() Strategy {
 	return &littleBlueEncoded{
 		signature: []byte(littleBlueEncodedJPG),
 	}

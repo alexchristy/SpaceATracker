@@ -18,6 +18,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
+// Telemetry bundles initialized OpenTelemetry providers and their combined shutdown hook.
 type Telemetry struct {
 	Meter          metric.Meter
 	Tracer         trace.Tracer
@@ -25,6 +26,8 @@ type Telemetry struct {
 	Shutdown       func(context.Context) error
 }
 
+// Setup initializes OTLP HTTP trace, metric, and log providers for serviceName and registers
+// the global OpenTelemetry tracer and meter providers.
 func Setup(ctx context.Context, serviceName string) (*Telemetry, error) {
 	res, err := resource.New(
 		ctx,

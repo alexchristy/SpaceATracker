@@ -257,7 +257,7 @@ type testDeps struct {
 	service     *Service
 }
 
-func newTestDeps(t *testing.T, timing ScraperTimingCfg) *testDeps {
+func newTestDeps(t *testing.T, timing TimingConfig) *testDeps {
 	t.Helper()
 
 	recorder, tracer := telemetrytest.SetupTracer(t)
@@ -273,12 +273,12 @@ func newTestDeps(t *testing.T, timing ScraperTimingCfg) *testDeps {
 		logger:      slog.New(slog.DiscardHandler),
 	}
 
-	svc, err := NewService(&ScraperSvcCfg{
+	svc, err := NewService(&ServiceConfig{
 		Store:      deps.store,
 		Scraper:    deps.scraper,
 		S3Client:   deps.s3,
 		BucketName: "test-bucket",
-		TimingCfg:  timing,
+		Timing:     timing,
 		Tracer:     tracer,
 		Meter:      meter,
 		Logger:     deps.logger,
@@ -335,7 +335,7 @@ func TestNewService(t *testing.T) {
 		_, tracer := telemetrytest.SetupTracer(t)
 		_, meter := telemetrytest.SetupMeter(t)
 
-		svc, err := NewService(&ScraperSvcCfg{
+		svc, err := NewService(&ServiceConfig{
 			Store:      &fakeStore{},
 			Scraper:    &fakeScraper{},
 			S3Client:   &fakeS3Client{},
@@ -364,7 +364,7 @@ func TestNewService(t *testing.T) {
 		nameFake := &fakeNameParser{}
 		schedFake := &fakeDocumentParser{}
 
-		svc, err := NewService(&ScraperSvcCfg{
+		svc, err := NewService(&ServiceConfig{
 			Store:      &fakeStore{},
 			Scraper:    &fakeScraper{},
 			S3Client:   &fakeS3Client{},
@@ -390,10 +390,10 @@ func TestNewService(t *testing.T) {
 	})
 }
 
-func TestScraperTimingCfg_nextBurstInterval(t *testing.T) {
+func TestTimingConfig_nextBurstInterval(t *testing.T) {
 	t.Parallel()
 
-	cfg := ScraperTimingCfg{
+	cfg := TimingConfig{
 		BaselineInterval:   30 * time.Minute,
 		BurstInterval:      10 * time.Minute,
 		BurstBackoffFactor: 1.5,
@@ -560,7 +560,7 @@ func TestResolveDocumentTasks(t *testing.T) {
 		mustParseURL(t, "https://cdn.example.com/schedules/altus%2072h.pdf"),
 	}
 
-	want := []ProcessDocumentCfg{
+	want := []documentTask{
 		{SourceURL: "https://www.amc.af.mil/Portals/12/72h.pdf", DocType: terminal.DocumentTypeSchedule72h},
 		{SourceURL: "https://www.amc.af.mil/Space-A/Terminals/Altus/docs/schedule.pptx", DocType: terminal.DocumentTypeSchedule72h},
 		{SourceURL: "https://www.amc.af.mil/Space-A/Terminals/Shared/latest.pdf?ver=2", DocType: terminal.DocumentTypeSchedule72h},
@@ -581,7 +581,7 @@ func TestService_syncTerminalMetadata(t *testing.T) {
 	t.Run("normalizes name upserts and submits review for new terminal", func(t *testing.T) {
 		t.Parallel()
 
-		deps := newTestDeps(t, ScraperTimingCfg{})
+		deps := newTestDeps(t, TimingConfig{})
 		deps.nameParser.executeFn = func(context.Context, []byte) (string, error) {
 			return "jb lewis-mcchord", nil
 		}
@@ -611,7 +611,7 @@ func TestService_syncTerminalMetadata(t *testing.T) {
 	t.Run("review submission error is not propagated", func(t *testing.T) {
 		t.Parallel()
 
-		deps := newTestDeps(t, ScraperTimingCfg{})
+		deps := newTestDeps(t, TimingConfig{})
 		wantTerm := terminal.Terminal{ID: 4, Name: "Altus AFB Passenger Terminal", PageURL: targetURL}
 		deps.store.upsertTerminalFn = func(context.Context, string, string) (terminal.Terminal, bool, error) {
 			return wantTerm, true, nil
@@ -669,7 +669,7 @@ func TestService_syncTerminalMetadata(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			deps := newTestDeps(t, ScraperTimingCfg{})
+			deps := newTestDeps(t, TimingConfig{})
 			tt.setup(deps)
 
 			_, err := deps.service.syncTerminalMetadata(t.Context(), targetURL, []byte("<html/>"), deps.logger)
@@ -713,7 +713,7 @@ func TestService_processDocument_Success(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			deps := newTestDeps(t, ScraperTimingCfg{})
+			deps := newTestDeps(t, TimingConfig{})
 			deps.scraper.getFn = func(context.Context, string) ([]byte, error) {
 				return tt.payload, nil
 			}
@@ -721,7 +721,7 @@ func TestService_processDocument_Success(t *testing.T) {
 				return 55, discoveredAt, nil
 			}
 
-			docCfg := ProcessDocumentCfg{
+			docCfg := documentTask{
 				SourceURL: tt.docURL,
 				DocType:   terminal.DocumentTypeSchedule72h,
 			}
@@ -771,7 +771,7 @@ func TestService_processDocument_Success(t *testing.T) {
 func TestService_processDocument_Duplicate(t *testing.T) {
 	t.Parallel()
 
-	deps := newTestDeps(t, ScraperTimingCfg{})
+	deps := newTestDeps(t, TimingConfig{})
 	deps.scraper.getFn = func(context.Context, string) ([]byte, error) {
 		return validPDFBytes, nil
 	}
@@ -779,7 +779,7 @@ func TestService_processDocument_Duplicate(t *testing.T) {
 		return 0, time.Time{}, fmt.Errorf("hash conflict: %w", store.ErrDocumentExists)
 	}
 
-	isNew, err := deps.service.processDocument(t.Context(), terminal.Terminal{ID: 12, Name: "Altus AFB Passenger Terminal"}, ProcessDocumentCfg{
+	isNew, err := deps.service.processDocument(t.Context(), terminal.Terminal{ID: 12, Name: "Altus AFB Passenger Terminal"}, documentTask{
 		SourceURL: "https://amc.example.com/docs/72h.pdf",
 		DocType:   terminal.DocumentTypeSchedule72h,
 	}, deps.logger)
@@ -880,10 +880,10 @@ func TestService_processDocument_Error(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			deps := newTestDeps(t, ScraperTimingCfg{})
+			deps := newTestDeps(t, TimingConfig{})
 			tt.setup(deps)
 
-			isNew, err := deps.service.processDocument(t.Context(), sourceTerm, ProcessDocumentCfg{
+			isNew, err := deps.service.processDocument(t.Context(), sourceTerm, documentTask{
 				SourceURL: "https://amc.example.com/docs/72h.pdf",
 				DocType:   terminal.DocumentTypeSchedule72h,
 			}, deps.logger)
@@ -910,13 +910,13 @@ func TestService_processDocuments(t *testing.T) {
 
 	tests := []struct {
 		name    string
-		tasks   []ProcessDocumentCfg
+		tasks   []documentTask
 		setup   func(d *testDeps)
 		wantNew bool
 	}{
 		{
 			name: "all duplicates returns false",
-			tasks: []ProcessDocumentCfg{
+			tasks: []documentTask{
 				{SourceURL: "https://amc.example.com/1.pdf", DocType: terminal.DocumentTypeSchedule72h},
 				{SourceURL: "https://amc.example.com/2.pdf", DocType: terminal.DocumentTypeSchedule72h},
 			},
@@ -932,7 +932,7 @@ func TestService_processDocuments(t *testing.T) {
 		},
 		{
 			name: "post-insert s3 error does not mark batch as new",
-			tasks: []ProcessDocumentCfg{
+			tasks: []documentTask{
 				{SourceURL: "https://amc.example.com/1.pdf", DocType: terminal.DocumentTypeSchedule72h},
 			},
 			setup: func(d *testDeps) {
@@ -947,7 +947,7 @@ func TestService_processDocuments(t *testing.T) {
 		},
 		{
 			name: "mixed error duplicate and new returns true",
-			tasks: []ProcessDocumentCfg{
+			tasks: []documentTask{
 				{SourceURL: "https://amc.example.com/err.pdf", DocType: terminal.DocumentTypeSchedule72h},
 				{SourceURL: "https://amc.example.com/dup.pdf", DocType: terminal.DocumentTypeSchedule72h},
 				{SourceURL: "https://amc.example.com/new.pdf", DocType: terminal.DocumentTypeSchedule72h},
@@ -974,7 +974,7 @@ func TestService_processDocuments(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			deps := newTestDeps(t, ScraperTimingCfg{})
+			deps := newTestDeps(t, TimingConfig{})
 			tt.setup(deps)
 
 			if got := deps.service.processDocuments(t.Context(), sourceTerm, tt.tasks, deps.logger); got != tt.wantNew {
@@ -998,7 +998,7 @@ func TestService_scrapeTerminal(t *testing.T) {
 	t.Run("success resolves relative links and uploads new doc", func(t *testing.T) {
 		t.Parallel()
 
-		deps := newTestDeps(t, ScraperTimingCfg{})
+		deps := newTestDeps(t, TimingConfig{})
 		deps.scraper.getFn = func(_ context.Context, targetURL string) ([]byte, error) {
 			if targetURL == terminalURL {
 				return []byte("<html>terminal page</html>"), nil
@@ -1085,7 +1085,7 @@ func TestService_scrapeTerminal(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			deps := newTestDeps(t, ScraperTimingCfg{})
+			deps := newTestDeps(t, TimingConfig{})
 			tt.setup(deps)
 
 			foundNew, err := deps.service.scrapeTerminal(t.Context(), tt.targetURL, deps.logger, "baseline")
@@ -1118,7 +1118,7 @@ func TestService_runBurstableScraper(t *testing.T) {
 		docURL      = "https://amc.example.com/72h.pdf"
 	)
 
-	defaultTiming := ScraperTimingCfg{
+	defaultTiming := TimingConfig{
 		BaselineInterval:   20 * time.Minute,
 		BurstInterval:      10 * time.Minute,
 		BurstBackoffFactor: 1.5,
@@ -1270,7 +1270,7 @@ func TestService_runBurstableScraper(t *testing.T) {
 	t.Run("deadline budget yields before exceeding window", func(t *testing.T) {
 		t.Parallel()
 
-		deps := newTestDeps(t, ScraperTimingCfg{
+		deps := newTestDeps(t, TimingConfig{
 			BaselineInterval:   30 * time.Minute,
 			BurstInterval:      10 * time.Minute,
 			BurstBackoffFactor: 1.5,
@@ -1354,7 +1354,7 @@ func TestService_Execute(t *testing.T) {
 		t.Parallel()
 
 		errDB := errors.New("database unreachable")
-		deps := newTestDeps(t, ScraperTimingCfg{})
+		deps := newTestDeps(t, TimingConfig{})
 		deps.store.getTerminalURLsFn = func(context.Context) ([]string, error) {
 			return nil, errDB
 		}
@@ -1370,7 +1370,7 @@ func TestService_Execute(t *testing.T) {
 	t.Run("empty terminal list is a no-op", func(t *testing.T) {
 		t.Parallel()
 
-		deps := newTestDeps(t, ScraperTimingCfg{})
+		deps := newTestDeps(t, TimingConfig{})
 		if err := deps.service.Execute(t.Context()); err != nil {
 			t.Errorf("Execute() unexpected error: %v", err)
 		}
@@ -1394,7 +1394,7 @@ func TestService_Execute(t *testing.T) {
 		pdfB := []byte("%PDF-1.7\n%terminal-b-duplicate")
 		discoveredAt := time.Date(2026, 9, 16, 12, 30, 0, 500_000_000, time.UTC)
 
-		deps := newTestDeps(t, ScraperTimingCfg{
+		deps := newTestDeps(t, TimingConfig{
 			BaselineInterval:   15 * time.Minute,
 			BurstInterval:      10 * time.Minute,
 			BurstBackoffFactor: 1.5,

@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/alexchristy/SpaceATracker/internal/scraper/docparse"
 	"github.com/alexchristy/SpaceATracker/internal/scraper/nameparse"
 	"github.com/alexchristy/SpaceATracker/internal/telemetry/telemetrytest"
 )
@@ -94,54 +93,54 @@ func TestNameParser_No_Strategies(t *testing.T) {
 	}
 
 	if !errors.Is(err, nameparse.ErrUnknownFormat) {
-		t.Errorf("name parser expected error %v, got %v", docparse.ErrUnknownFormat, err)
+		t.Errorf("name parser expected error %v, got %v", nameparse.ErrUnknownFormat, err)
 	}
 }
 
-// Mock name parse strategies
-// Always failing strategy
-type failStrat struct {
+// Mock name parse strategies.
+// Always failing strategy.
+type failStrategy struct {
 	signature []byte
 }
 
-func NewFailStrat() *failStrat {
-	return &failStrat{
+func newFailStrategy() nameparse.Strategy {
+	return &failStrategy{
 		signature: []byte(`mock`),
 	}
 }
 
-func (f *failStrat) Name() string {
-	return "fail_strat"
+func (f *failStrategy) Name() string {
+	return "fail_strategy"
 }
 
-func (f *failStrat) Match(data []byte) bool {
+func (f *failStrategy) Match(data []byte) bool {
 	return true
 }
 
-func (f *failStrat) Parse(data []byte) (val string, ok bool, err error) {
+func (f *failStrategy) Parse(data []byte) (val string, ok bool, err error) {
 	return "", true, errors.New("fail strategy mock error")
 }
 
-// Always not ok strategy
-type notOkStrat struct {
+// Always not ok strategy.
+type notOKStrategy struct {
 	signature []byte
 }
 
-func NewNotOkStrat() *notOkStrat {
-	return &notOkStrat{
-		signature: []byte(`mock`), // Empty to match anything
+func newNotOKStrategy() nameparse.Strategy {
+	return &notOKStrategy{
+		signature: []byte(`mock`),
 	}
 }
 
-func (n *notOkStrat) Name() string {
-	return "not_ok_strat"
+func (n *notOKStrategy) Name() string {
+	return "not_ok_strategy"
 }
 
-func (n *notOkStrat) Match(data []byte) bool {
+func (n *notOKStrategy) Match(data []byte) bool {
 	return true
 }
 
-func (n *notOkStrat) Parse(data []byte) (val string, ok bool, err error) {
+func (n *notOKStrategy) Parse(data []byte) (val string, ok bool, err error) {
 	return "", false, nil
 }
 
@@ -152,7 +151,7 @@ func TestFailStrategy_Error(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create name parser: %v", err)
 	}
-	parser.Register(NewFailStrat())
+	parser.Register(newFailStrategy())
 
 	fileBytes := loadTestFile(t, testDataDir, "seattle_tacoma_page_20260916.html")
 	_, err = parser.Execute(t.Context(), fileBytes)
@@ -172,11 +171,11 @@ func TestNotOkStrategy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create name parser: %v", err)
 	}
-	parser.Register(NewNotOkStrat())
+	parser.Register(newNotOKStrategy())
 
 	fileBytes := loadTestFile(t, testDataDir, "seattle_tacoma_page_20260916.html")
 	_, err = parser.Execute(t.Context(), fileBytes)
-	if err != nil && !errors.Is(err, nameparse.ErrUnknownFormat) {
-		t.Errorf("name parser unxpected error: %v", err)
+	if !errors.Is(err, nameparse.ErrUnknownFormat) {
+		t.Errorf("name parser unexpected error: got %v, want %v", err, nameparse.ErrUnknownFormat)
 	}
 }

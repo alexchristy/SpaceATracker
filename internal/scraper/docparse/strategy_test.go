@@ -4,8 +4,9 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/alexchristy/SpaceATracker/internal/scraper/docparse"
 	"github.com/google/go-cmp/cmp"
+
+	"github.com/alexchristy/SpaceATracker/internal/scraper/docparse"
 )
 
 func TestStrategy_Success(t *testing.T) {

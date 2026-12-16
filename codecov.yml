@@ -19,8 +19,8 @@ coverage:
 
 ignore:
   - "cmd/"
-  - "internal/store/dbgen/" # Auto generatred sqlc code
-  - "internal/telemetrytest/"
+  - "internal/store/dbgen/" # Auto-generated sqlc code
+  - "internal/telemetry/telemetrytest/"
 
 flags:
   unittests:

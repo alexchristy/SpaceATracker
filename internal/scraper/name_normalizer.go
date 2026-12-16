@@ -27,9 +27,11 @@ var invariantTokens = map[string]string{
 	"nc":        "NC", // North Carolina
 }
 
+// NormalizeTerminalName trims whitespace, normalizes casing and hyphenated tokens, and preserves
+// military abbreviations, ordinals, and proper nouns. It returns an error if raw contains no words.
 func NormalizeTerminalName(raw string) (string, error) {
 	words := strings.Fields(raw)
-	if len(words) <= 0 {
+	if len(words) == 0 {
 		return "", fmt.Errorf("empty name")
 	}
 

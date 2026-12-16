@@ -6,8 +6,9 @@ import (
 	"io"
 	"strings"
 
-	"github.com/alexchristy/SpaceATracker/internal/htmlnode"
 	"golang.org/x/net/html"
+
+	"github.com/alexchristy/SpaceATracker/internal/htmlnode"
 )
 
 const photoDashboardClass = "DNNModuleContent ModPhotoDashboardC"
@@ -16,7 +17,9 @@ type photoDashboard struct {
 	signature []byte
 }
 
-func NewPhotoDashboard() *photoDashboard {
+// NewPhotoDashboard returns a Strategy that extracts the terminal name from the <h1> heading
+// inside a DNN ModPhotoDashboardC container.
+func NewPhotoDashboard() Strategy {
 	return &photoDashboard{
 		signature: []byte(`class="DNNModuleContent ModPhotoDashboardC">`),
 	}

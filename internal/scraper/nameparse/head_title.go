@@ -13,7 +13,9 @@ type headTitle struct {
 	signature []byte
 }
 
-func NewHeadTitle() *headTitle {
+// NewHeadTitle returns a Strategy that extracts the terminal name from the HTML document's
+// <head><title> element.
+func NewHeadTitle() Strategy {
 	return &headTitle{
 		signature: []byte(`<head id="Head">`),
 	}

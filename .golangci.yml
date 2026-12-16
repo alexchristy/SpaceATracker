@@ -46,7 +46,7 @@ linters:
       static-msg: true
       msg-style: "lowercased"
       attr-only: true
-      key-naming-case: "camel"
+      key-naming-case: "snake"
       forbidden-keys:
         - time
         - level

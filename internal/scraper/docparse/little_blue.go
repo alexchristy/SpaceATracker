@@ -17,7 +17,9 @@ type littleBlue struct {
 	signature []byte
 }
 
-func NewLittleBlue() *littleBlue {
+// NewLittleBlue returns a Strategy that locates 72-hour schedule links wrapped around the
+// "72-Hour schedule little Blue.jpg" image alt text.
+func NewLittleBlue() Strategy {
 	return &littleBlue{
 		signature: []byte(`alt="72-Hour schedule little Blue.jpg"`),
 	}

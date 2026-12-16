@@ -49,8 +49,8 @@ func run(logger *slog.Logger) error {
 	defer func() {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		if err := tel.Shutdown(shutdownCtx); err != nil {
-			logger.Error("failed to shutdown telemetry", slog.Any("error", err))
+		if shutdownErr := tel.Shutdown(shutdownCtx); shutdownErr != nil {
+			logger.ErrorContext(shutdownCtx, "failed to shutdown telemetry", slog.Any("error", shutdownErr))
 		}
 	}()
 
@@ -103,7 +103,7 @@ func run(logger *slog.Logger) error {
 	// Initialize wait group
 	var wg sync.WaitGroup
 
-	// Service: Terminal Disovery
+	// Service: Terminal Discovery
 	discoveryLogger := logger.With(slog.String("worker", discovery.ServiceName))
 	discoverySvc := discovery.NewService(
 		db,
@@ -128,19 +128,19 @@ func run(logger *slog.Logger) error {
 
 	// Service: Terminal Scraping
 	scraperLogger := logger.With(slog.String("worker", scraper.ServiceName))
-	scraperTiming := scraper.ScraperTimingCfg{
+	scraperTiming := scraper.TimingConfig{
 		MaxStartJitter:     cfg.ScraperMaxJitter,
 		BaselineInterval:   cfg.ScraperInterval,
 		BurstInterval:      cfg.ScraperBurstInterval,
 		BurstBackoffFactor: cfg.ScraperBurstBackoffFactor,
 	}
 	scraperSvc, err := scraper.NewService(
-		&scraper.ScraperSvcCfg{
+		&scraper.ServiceConfig{
 			Store:      db,
 			Scraper:    scraperClient,
 			S3Client:   s3Client,
 			BucketName: cfg.BucketName,
-			TimingCfg:  scraperTiming,
+			Timing:     scraperTiming,
 			Tracer:     tel.Tracer,
 			Meter:      tel.Meter,
 			Logger:     scraperLogger,

@@ -54,7 +54,7 @@ func TestTraceHandler_InjectsTraceAndSpanIDs(t *testing.T) {
 
 	var buf bytes.Buffer
 	logger := slog.New(telemetry.NewTraceHandler(slog.NewJSONHandler(&buf, nil)))
-	logger.InfoContext(ctx, "request handled", slog.String("requestKey", "abc"))
+	logger.InfoContext(ctx, "request handled", slog.String("request_key", "abc"))
 
 	entry := decodeJSONLog(t, buf.Bytes())
 
@@ -67,8 +67,8 @@ func TestTraceHandler_InjectsTraceAndSpanIDs(t *testing.T) {
 	if got := entry["span_id"]; got != wantSpanID {
 		t.Errorf("log entry span_id = %v, want %q", got, wantSpanID)
 	}
-	if got := entry["requestKey"]; got != "abc" {
-		t.Errorf("log entry requestKey = %v, want %q", got, "abc")
+	if got := entry["request_key"]; got != "abc" {
+		t.Errorf("log entry request_key = %v, want %q", got, "abc")
 	}
 }
 
@@ -77,7 +77,7 @@ func TestTraceHandler_NoSpanInContext(t *testing.T) {
 
 	var buf bytes.Buffer
 	logger := slog.New(telemetry.NewTraceHandler(slog.NewJSONHandler(&buf, nil)))
-	logger.InfoContext(t.Context(), "no span present", slog.String("requestKey", "xyz"))
+	logger.InfoContext(t.Context(), "no span present", slog.String("request_key", "xyz"))
 
 	entry := decodeJSONLog(t, buf.Bytes())
 
@@ -124,27 +124,27 @@ func TestTraceHandler_Delegation(t *testing.T) {
 		var buf bytes.Buffer
 		parent := telemetry.NewTraceHandler(slog.NewJSONHandler(&buf, nil))
 		child := parent.
-			WithAttrs([]slog.Attr{slog.String("serviceName", "scraper")}).
-			WithGroup("httpRequest")
+			WithAttrs([]slog.Attr{slog.String("service_name", "scraper")}).
+			WithGroup("http_request")
 
-		slog.New(child).InfoContext(ctx, "child log", slog.String("httpMethod", "GET"))
+		slog.New(child).InfoContext(ctx, "child log", slog.String("http_method", "GET"))
 		entry := decodeJSONLog(t, buf.Bytes())
 
-		if got := entry["serviceName"]; got != "scraper" {
-			t.Errorf("child serviceName = %v, want %q", got, "scraper")
+		if got := entry["service_name"]; got != "scraper" {
+			t.Errorf("child service_name = %v, want %q", got, "scraper")
 		}
-		group, ok := entry["httpRequest"].(map[string]any)
+		group, ok := entry["http_request"].(map[string]any)
 		if !ok {
-			t.Fatalf("child httpRequest group missing or wrong type: %T", entry["httpRequest"])
+			t.Fatalf("child http_request group missing or wrong type: %T", entry["http_request"])
 		}
-		if got := group["httpMethod"]; got != "GET" {
-			t.Errorf("child httpRequest.httpMethod = %v, want %q", got, "GET")
+		if got := group["http_method"]; got != "GET" {
+			t.Errorf("child http_request.http_method = %v, want %q", got, "GET")
 		}
 		if got := group["trace_id"]; got != wantTraceID {
-			t.Errorf("child httpRequest.trace_id = %v, want %q", got, wantTraceID)
+			t.Errorf("child http_request.trace_id = %v, want %q", got, wantTraceID)
 		}
 		if got := group["span_id"]; got != wantSpanID {
-			t.Errorf("child httpRequest.span_id = %v, want %q", got, wantSpanID)
+			t.Errorf("child http_request.span_id = %v, want %q", got, wantSpanID)
 		}
 	})
 }
@@ -252,22 +252,22 @@ func TestTeeHandler_WithAttrsAndWithGroup(t *testing.T) {
 	)
 
 	derived := parent.
-		WithAttrs([]slog.Attr{slog.String("workerName", "scraper")}).
-		WithGroup("cycleDetails")
+		WithAttrs([]slog.Attr{slog.String("worker_name", "scraper")}).
+		WithGroup("cycle_details")
 
-	slog.New(derived).InfoContext(t.Context(), "derived message", slog.Int("cycleCount", 3))
+	slog.New(derived).InfoContext(t.Context(), "derived message", slog.Int("cycle_count", 3))
 
 	for name, buf := range map[string]*bytes.Buffer{"sinkA": &bufA, "sinkB": &bufB} {
 		entry := decodeJSONLog(t, buf.Bytes())
-		if got := entry["workerName"]; got != "scraper" {
-			t.Errorf("%s workerName = %v, want %q", name, got, "scraper")
+		if got := entry["worker_name"]; got != "scraper" {
+			t.Errorf("%s worker_name = %v, want %q", name, got, "scraper")
 		}
-		group, ok := entry["cycleDetails"].(map[string]any)
+		group, ok := entry["cycle_details"].(map[string]any)
 		if !ok {
-			t.Fatalf("%s cycleDetails missing or wrong type: %T", name, entry["cycleDetails"])
+			t.Fatalf("%s cycle_details missing or wrong type: %T", name, entry["cycle_details"])
 		}
-		if got := group["cycleCount"]; got != float64(3) {
-			t.Errorf("%s cycleDetails.cycleCount = %v, want 3", name, got)
+		if got := group["cycle_count"]; got != float64(3) {
+			t.Errorf("%s cycle_details.cycle_count = %v, want 3", name, got)
 		}
 	}
 }

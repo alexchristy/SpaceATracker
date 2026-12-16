@@ -17,7 +17,9 @@ type miATagTitle struct {
 	signature []byte
 }
 
-func NewMiATagTitle() *miATagTitle {
+// NewMiATagTitle returns a Strategy that locates 72-hour schedule anchor elements whose title
+// attribute equals "72-Hour Schedule".
+func NewMiATagTitle() Strategy {
 	return &miATagTitle{
 		signature: []byte(`title="72-Hour Schedule"`),
 	}

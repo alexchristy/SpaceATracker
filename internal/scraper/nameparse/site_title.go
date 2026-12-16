@@ -6,15 +6,18 @@ import (
 	"io"
 	"strings"
 
-	"github.com/alexchristy/SpaceATracker/internal/htmlnode"
 	"golang.org/x/net/html"
+
+	"github.com/alexchristy/SpaceATracker/internal/htmlnode"
 )
 
 type siteTitle struct {
 	signature []byte
 }
 
-func NewSiteTitle() *siteTitle {
+// NewSiteTitle returns a Strategy that extracts the terminal name from a <span class="site-title">
+// element nested inside an anchor link.
+func NewSiteTitle() Strategy {
 	return &siteTitle{
 		signature: []byte(`<span class="site-title">`),
 	}
