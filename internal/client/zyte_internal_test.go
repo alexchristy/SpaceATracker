@@ -15,13 +15,51 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 
-	"github.com/alexchristy/SpaceATracker/internal/telemetrytest"
+	"github.com/alexchristy/SpaceATracker/internal/telemetry/telemetrytest"
 )
+
+func fastZyteHTTPClient() *http.Client {
+	cfg := DefaultResilientClientConfig()
+	cfg.MaxRetries = 1
+	cfg.RetryWaitMin = 1 * time.Millisecond
+	cfg.RetryWaitMax = 5 * time.Millisecond
+	return NewResilientClient(cfg, nil)
+}
+
+func TestNewZyte_HTTPClientDefault(t *testing.T) {
+	t.Parallel()
+
+	t.Run("nil http client falls back to default with timeout", func(t *testing.T) {
+		t.Parallel()
+
+		_, tracer := telemetrytest.SetupTracer(t)
+		client := NewZyte(ZyteAPIURL, "fakeApiToken", nil, tracer)
+
+		if client.httpClient == nil {
+			t.Fatal("NewZyte() httpClient = nil, want non-nil default client")
+		}
+		if client.httpClient.Timeout != 15*time.Second {
+			t.Errorf("NewZyte() default httpClient.Timeout = %v, want %v", client.httpClient.Timeout, 15*time.Second)
+		}
+	})
+
+	t.Run("custom http client is preserved", func(t *testing.T) {
+		t.Parallel()
+
+		_, tracer := telemetrytest.SetupTracer(t)
+		customClient := &http.Client{Timeout: 30 * time.Second}
+		client := NewZyte(ZyteAPIURL, "fakeApiToken", customClient, tracer)
+
+		if client.httpClient != customClient {
+			t.Errorf("NewZyte() httpClient = %p, want custom client %p", client.httpClient, customClient)
+		}
+	})
+}
 
 func TestZyte_Get_Success(t *testing.T) {
 	t.Parallel()
 
-	fakeApiToken := "fakeApiToken"
+	fakeAPIToken := "fakeApiToken"
 	wantResponseBody := []byte("This is not real HTML")
 
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -32,18 +70,22 @@ func TestZyte_Get_Success(t *testing.T) {
 		}
 
 		// Zyte API requires the trailing colon
-		want := fmt.Sprintf("Basic %s:", fakeApiToken)
+		want := fmt.Sprintf("Basic %s:", fakeAPIToken)
 
 		authHeader := r.Header.Get("Authorization")
 		splitHeader := strings.Split(authHeader, " ")
-		token, err := base64.StdEncoding.DecodeString(splitHeader[1])
-		if err != nil {
-			t.Errorf("decode zyte client authorization header: %v", err)
-		}
+		if len(splitHeader) != 2 {
+			t.Errorf("Authorization header = %q, want 'Basic <token>'", authHeader)
+		} else {
+			token, err := base64.StdEncoding.DecodeString(splitHeader[1])
+			if err != nil {
+				t.Errorf("decode zyte client authorization header: %v", err)
+			}
 
-		got := fmt.Sprintf("Basic %s", token)
-		if got != want {
-			t.Errorf("Authorization header = %q, want %q", got, want)
+			got := fmt.Sprintf("Basic %s", token)
+			if got != want {
+				t.Errorf("Authorization header = %q, want %q", got, want)
+			}
 		}
 
 		w.Header().Set("Content-Type", "application/json")
@@ -53,11 +95,11 @@ func TestZyte_Get_Success(t *testing.T) {
 	defer ts.Close()
 
 	recorder, tracer := telemetrytest.SetupTracer(t)
-	client := NewZyte(ts.URL, fakeApiToken, tracer)
+	client := NewZyte(ts.URL, fakeAPIToken, fastZyteHTTPClient(), tracer)
 
-	got, err := client.Get(context.Background(), "https://fake.url")
+	got, err := client.Get(t.Context(), "https://fake.url")
 	if err != nil {
-		t.Errorf("Get() unexpected error: %v", err)
+		t.Fatalf("Get() unexpected error: %v", err)
 	}
 
 	if !bytes.Equal(got, wantResponseBody) {
@@ -107,53 +149,61 @@ func TestZyte_Get_Error(t *testing.T) {
 		ctxTimeout time.Duration
 	}{
 		{
-			name: "non 200 status code from zyte",
-			mockServer: func(w http.ResponseWriter, r *http.Request) {
+			name: "non-retryable 400 status code from zyte",
+			mockServer: func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusBadRequest)
+			},
+			ctxTimeout: 1 * time.Second,
+		},
+		{
+			name: "500 status code from zyte exhausts retries",
+			mockServer: func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(http.StatusInternalServerError)
 			},
 			ctxTimeout: 1 * time.Second,
 		},
 		{
 			name: "non 200 status code from target URL",
-			mockServer: func(w http.ResponseWriter, r *http.Request) {
+			mockServer: func(w http.ResponseWriter, _ *http.Request) {
 				payload := map[string]any{
 					"url":              "https://fake.url",
 					"statusCode":       http.StatusInternalServerError,
 					"httpResponseBody": base64.StdEncoding.EncodeToString([]byte("body")),
 				}
 
-				w.WriteHeader(http.StatusOK)
 				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusOK)
 				_ = json.NewEncoder(w).Encode(payload)
 			},
 			ctxTimeout: 1 * time.Second,
 		},
 		{
 			name: "invalid zyte response",
-			mockServer: func(w http.ResponseWriter, r *http.Request) {
-				w.WriteHeader(http.StatusOK)
+			mockServer: func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusOK)
 				_, _ = w.Write([]byte(`{"broken_payload": `))
 			},
 			ctxTimeout: 1 * time.Second,
 		},
 		{
 			name: "invalid base64 encoded http response body",
-			mockServer: func(w http.ResponseWriter, r *http.Request) {
-				w.WriteHeader(http.StatusOK)
-				w.Header().Set("Content-Type", "application/json")
+			mockServer: func(w http.ResponseWriter, _ *http.Request) {
 				payload := map[string]any{
 					"url":              "https://fake.url",
 					"statusCode":       http.StatusOK,
 					"httpResponseBody": "invalid base64 %^%&$",
 				}
+
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusOK)
 				_ = json.NewEncoder(w).Encode(payload)
 			},
 			ctxTimeout: 1 * time.Second,
 		},
 		{
 			name: "transport timeout",
-			mockServer: func(w http.ResponseWriter, r *http.Request) {
+			mockServer: func(w http.ResponseWriter, _ *http.Request) {
 				time.Sleep(50 * time.Millisecond)
 				w.WriteHeader(http.StatusOK)
 			},
@@ -169,9 +219,9 @@ func TestZyte_Get_Error(t *testing.T) {
 			defer ts.Close()
 
 			recorder, tracer := telemetrytest.SetupTracer(t)
+			client := NewZyte(ts.URL, "fakeApiToken", fastZyteHTTPClient(), tracer)
 
-			client := NewZyte(ts.URL, "fakeApiToken", tracer)
-			ctx, cancel := context.WithTimeout(context.Background(), tt.ctxTimeout)
+			ctx, cancel := context.WithTimeout(t.Context(), tt.ctxTimeout)
 			defer cancel()
 
 			_, err := client.Get(ctx, "https://fake.url")

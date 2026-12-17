@@ -41,7 +41,18 @@ services:
       - SCRAPER_API_KEY
       - DISCOVERY_INTERVAL
 
+      - SCRAPER_INTERVAL
+      - SCRAPER_BURST_INTERVAL
+      - SCRAPER_MAX_JITTER
+      - SCRAPER_BURST_BACKOFF_FACTOR
+
       - DATABASE_URI=postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+
+      - AWS_ACCESS_KEY_ID
+      - AWS_ENDPOINT_URL_S3
+      - AWS_REGION
+      - AWS_SECRET_ACCESS_KEY
+      - BUCKET_NAME
 
       - OTEL_EXPORTER_OTLP_ENDPOINT
       - OTEL_EXPORTER_OTLP_PROTOCOL
@@ -57,3 +68,10 @@ volumes:
 networks:
   internal_network:
     driver: bridge
+
+x-logging: &default-logging
+  logging:
+    driver: "json-file"
+    options:
+      max-size: "20m"
+      max-file: "5"

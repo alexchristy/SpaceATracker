@@ -1,0 +1,1561 @@
+<!DOCTYPE html>
+
+<html  lang="en-US">
+
+<head id="Head"><meta content="text/html; charset=UTF-8" http-equiv="Content-Type" />
+<meta name="REVISIT-AFTER" content="1 DAYS" />
+<meta name="RATING" content="GENERAL" />
+<meta name="RESOURCE-TYPE" content="DOCUMENT" />
+<meta content="text/javascript" http-equiv="Content-Script-Type" />
+<meta content="text/css" http-equiv="Content-Style-Type" />
+<title>
+
+	Scott AFB Air Transportation Function
+
+</title><meta id="MetaDescription" name="description" content="Scott AFB Air Transportation Function" /><meta id="MetaKeywords" name="keywords" content="AMC, Air Mobility Command" /><meta id="MetaRobots" name="robots" content="INDEX, FOLLOW" /><link href="/Resources/Shared/stylesheets/dnndefault/7.0.0/default.css?cdv=2677" type="text/css" rel="stylesheet"/><link href="/DesktopModules/PhotoDashboard/module.css?cdv=2677" type="text/css" rel="stylesheet"/><link href="/DesktopModules/HotInfo/module.css?cdv=2677" type="text/css" rel="stylesheet"/><link href="/DesktopModules/PhotoDashboard/Layouts/ResponsiveWithFocus/template.css?cdv=2677" type="text/css" rel="stylesheet"/><link href="/Desktopmodules/SharedLibrary/Plugins/SocialIcons/css/fa-social-icons.css?cdv=2677" type="text/css" rel="stylesheet"/><link href="/Desktopmodules/SharedLibrary/Plugins/Skin/SkipNav/css/skipnav.css?cdv=2677" type="text/css" rel="stylesheet"/><link href="/Desktopmodules/SharedLibrary/Plugins/spectrum/spectrum.css?cdv=2677" type="text/css" rel="stylesheet"/><link href="/Desktopmodules/SharedLibrary/Plugins/bootstrap4/css/bootstrap.min.css?cdv=2677" type="text/css" rel="stylesheet"/><link href="/Desktopmodules/SharedLibrary/ValidatedPlugins/font-awesome6/css/all.min.css?cdv=2677" type="text/css" rel="stylesheet"/><link href="/Desktopmodules/SharedLibrary/ValidatedPlugins/font-awesome6/css/v4-shims.min.css?cdv=2677" type="text/css" rel="stylesheet"/><link href="/portals/_default/skins/AirForce3/Assets/css/theme.css?cdv=2677" type="text/css" rel="stylesheet"/><script src="/Resources/libraries/jQuery/03_07_01/jquery.js?cdv=2677" type="text/javascript"></script><script src="/Resources/libraries/jQuery-Migrate/03_04_01/jquery-migrate.js?cdv=2677" type="text/javascript"></script><script src="/Resources/libraries/jQuery-UI/01_13_03/jquery-ui.min.js?cdv=2677" type="text/javascript"></script><link rel='icon' href='/Portals/12/faviconshield2.ico?ver=KAHa_GZvIAD31XLhwiATvg%3d%3d' type='image/x-icon' /><meta name='host' content='DWIA Public Web' /><meta name='contact' content='dma.WebSD@mail.mil' /><link rel="stylesheet" type="text/css" href="/DesktopModules/SharedLibrary/Controls/Banner/CSS/usa-banner.css" /><script  src="/Desktopmodules/SharedLibrary/Plugins/GoogleAnalytics/Universal-Federated-Analytics-8.7.js?agency=DOD&subagency=USAF&sitetopic=dma.web&dclink=true"  id="_fed_an_ua_tag" ></script><meta name="viewport" content="width=device-width,initial-scale=1" /></head>
+
+<body id="Body">
+
+
+
+    <form method="post" action="/AMC-Travel-Site/Terminals/CONUS-Terminals/Scott-AFB-Air-Transportation-Function/" id="Form" enctype="multipart/form-data">
+
+<div class="aspNetHidden">
+
+<input type="hidden" name="__EVENTTARGET" id="__EVENTTARGET" value="" />
+
+<input type="hidden" name="__EVENTARGUMENT" id="__EVENTARGUMENT" value="" />
+
+<input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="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" />
+
+</div>
+
+
+
+<script type="text/javascript">
+
+//<![CDATA[
+
+var theForm = document.forms['Form'];
+
+if (!theForm) {
+
+    theForm = document.Form;
+
+}
+
+function __doPostBack(eventTarget, eventArgument) {
+
+    if (!theForm.onsubmit || (theForm.onsubmit() != false)) {
+
+        theForm.__EVENTTARGET.value = eventTarget;
+
+        theForm.__EVENTARGUMENT.value = eventArgument;
+
+        theForm.submit();
+
+    }
+
+}
+
+//]]>
+
+</script>
+
+
+
+
+
+<script src="/WebResource.axd?d=pynGkmcFUV1kC6Opk-j7Ovb-SAZCFwgkKN6-aOSMpf3ANt0tBlDSGGv34uY1&amp;t=639191829026372022" type="text/javascript"></script>
+
+
+
+
+
+<script src="/ScriptResource.axd?d=NJmAwtEo3IqQxruIKfMJIKVqYFr8X2A3pYDI5WgReApnlCnSQc10ItQbH_Yjw3A99-c-ldWVGXis4wLnzGquiKCRecxn9Gwr7HA67J3mbFR4YoKs7EqhKs8_Mm3QA2oPxBC2zQ2&amp;t=fffffffff7f39b88" type="text/javascript"></script>
+
+<script src="/ScriptResource.axd?d=dwY9oWetJoIT7Akkt794TYkfQTm4Xq3crQAKDNOseTloT5U5HN0X0SGDIC7sWy3kT54AXi0ZckAInZmf-xkIQfYHLypQgaUx3ZeKcOpYF1tLgj4X3iNuOFZxMZwqQRjTFm25937m-A7PD-XP0&amp;t=fffffffff7f39b88" type="text/javascript"></script>
+
+<div class="aspNetHidden">
+
+
+
+	<input type="hidden" name="__VIEWSTATEGENERATOR" id="__VIEWSTATEGENERATOR" value="CA0B0334" />
+
+	<input type="hidden" name="__VIEWSTATEENCRYPTED" id="__VIEWSTATEENCRYPTED" value="" />
+
+	<input type="hidden" name="__EVENTVALIDATION" id="__EVENTVALIDATION" value="yAhzKP817pjQtde23FDvAVo/cbwsgOgBdvM7wnF7xUi0RNDikcTyAiKNN98TCT285qCESnwK1GKhomMs/yjOkWqsxPLOB1+EhFPSYZOV9cJ1MA/T" />
+
+</div><script src="/Desktopmodules/SharedLibrary/Plugins/spectrum/spectrum.js?cdv=2677" type="text/javascript"></script><script src="/js/dnn.modalpopup.js?cdv=2677" type="text/javascript"></script><script src="/js/dnncore.js?cdv=2677" type="text/javascript"></script><script src="/Desktopmodules/SharedLibrary/Plugins/Mobile-Detect/mobile-detect.min.js?cdv=2677" type="text/javascript"></script><script src="/Desktopmodules/SharedLibrary/Plugins/Skin/js/common.js?cdv=2677" type="text/javascript"></script>
+
+<script type="text/javascript">
+
+//<![CDATA[
+
+Sys.WebForms.PageRequestManager._initialize('ScriptManager', 'Form', [], [], [], 90, '');
+
+//]]>
+
+</script>
+
+
+
+        
+
+        
+
+        
+
+
+<script type="text/javascript">
+$('#personaBar-iframe').load(function() {$('#personaBar-iframe').contents().find("head").append($("<style type='text/css'>.personabar .personabarLogo {}</style>")); });
+</script>
+<div id="dnn_ctl07_header_banner_container" class="header_banner_container">
+
+    <span class="header_banner_inner">
+
+        <div class="header_banner_flag">
+
+            An official website of the United States government 
+
+        <div class="header_banner_accordion" tabindex="0" role="button" aria-expanded="false"><u>Here's how you know 
+
+        <span class="expand-more-container"><svg xmlns="http://www.w3.org/2000/svg" height="24" viewBox="0 0 24 24" width="24">
+
+                <path d="M0 0h24v24H0z" fill="none" />
+
+                <path class="expand-more" d="M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z" />
+
+            </svg></span></u></div>
+
+        </div>
+
+        <div class="header_banner_panel" style="">
+
+            <div class="header_banner_panel_item">
+
+                <span class="header_banner_dotgov"></span>
+
+                <div id="dnn_ctl07_bannerContentLeft" class="header_banner_content"><p class="banner-contentLeft-text"><strong> Official websites use .mil </strong></p>A <strong>.mil</strong> website belongs to an official U.S. Department of Defense organization in the United States.</div>
+
+            </div>
+
+            <div class="header_banner_panel_item https">
+
+                <span class="header_banner_https"></span>
+
+                <div id="dnn_ctl07_bannerContentRight" class="header_banner_content"><p class="banner-contentRight-text"><strong>Secure .mil websites use HTTPS</strong></p><div> A <strong>lock (<span class='header_banner_icon_lock'><svg xmlns = 'http://www.w3.org/2000/svg' width='52' height='64' viewBox='0 0 52 64'><title>lock </title><path class='icon_lock' fill-rule='evenodd' d='M26 0c10.493 0 19 8.507 19 19v9h3a4 4 0 0 1 4 4v28a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4V32a4 4 0 0 1 4-4h3v-9C7 8.507 15.507 0 26 0zm0 8c-5.979 0-10.843 4.77-10.996 10.712L15 19v9h22v-9c0-6.075-4.925-11-11-11z' /> </svg></span>)</strong> or <strong> https://</strong> means you’ve safely connected to the .mil website. Share sensitive information only on official, secure websites.</div></div>
+
+            </div>
+
+
+
+        </div>
+
+    </span>
+
+</div><style> .header_banner_container{ background-color: #15263b; color: #FFF; } .icon_lock { fill: #FFF;} .header_banner_container .header_banner_content .banner-contentLeft-text, .header_banner_container .header_banner_content .banner-contentRight-text { color: #FFF;} </style>
+<script type="text/javascript">
+
+jQuery(document).ready(function() {
+initializeSkin();
+});
+
+</script>
+
+<script type="text/javascript">
+var skinvars = {"SiteName":"Air Mobility Command","SiteShortName":"Air Mobility Command","SiteSubTitle":"","aid":"AMC","IsSecureConnection":true,"IsBackEnd":false,"DisableShrink":false,"IsAuthenticated":false,"SearchDomain":"search.usa.gov","SiteUrl":"https://www.amc.af.mil/","LastLogin":null,"IsLastLoginFail":false,"IncludePiwik":false,"PiwikSiteID":-1,"SocialLinks":{"Facebook":{"Url":"http://www.facebook.com/Usairforce","Window":"_blank","Relationship":"noopener"},"Twitter":{"Url":"http://twitter.com/usairforce","Window":"_blank","Relationship":"noopener"},"YouTube":{"Url":"http://www.youtube.com/afbluetube","Window":"_blank","Relationship":"noopener"},"Flickr":{"Url":"http://www.flickr.com/usairforce","Window":"_blank","Relationship":"noopener"},"Pintrest":{"Url":"https://www.pinterest.com/usairforce","Window":"_blank","Relationship":"noopener"},"Instagram":{"Url":"http://instagram.com/officialusairforce","Window":"_blank","Relationship":"noopener"},"Blog":{"Url":"http://airforcelive.dodlive.mil","Window":"_blank","Relationship":"noopener"},"RSS":{"Url":"http://www.af.mil/rss/","Window":"_blank","Relationship":"noopener"},"Podcast":{"Url":"","Window":"","Relationship":null},"Email":{"Url":"","Window":"","Relationship":null},"LinkedIn":{"Url":"","Window":"","Relationship":null},"Snapchat":{"Url":"","Window":"","Relationship":null}},"SiteLinks":null,"LogoffTimeout":3300000,"SiteAltLogoText":""};
+</script>
+<script type="application/ld+json">{"@context":"http://schema.org","@type":"Organization","logo":null,"name":"Air Mobility Command","url":"https://www.amc.af.mil/","sameAs":["http://www.facebook.com/Usairforce","http://twitter.com/usairforce","http://instagram.com/officialusairforce","https://www.pinterest.com/usairforce","http://www.youtube.com/afbluetube"]}</script>
+
+
+
+<div id="app" class="layout-main no-banner ">
+
+    
+
+
+
+<div id="skip-link-holder"><a id="skip-link" aria-label="Press enter to skip to main content" href="#skip-target">Skip to main content (Press Enter).</a></div>
+
+
+
+<header id="header-main">
+
+    <div id="header-main-inner">
+
+        <nav id="nav-main" aria-label="Main navigation">
+
+            <div type="button" class="nav-main-toggle" tabindex="0" role="button" aria-label="Open Main Navigation"> 
+
+		        <span class="nav-main-toggle-label">
+
+				    <span class="nav-main-toggle-item nav-main-toggle-item-top">
+
+					    <span class="nav-main-toggle-item-inner nav-main-toggle-item-inner-top"></span>
+
+				    </span>
+
+				    <span class="nav-main-toggle-item nav-main-toggle-item-bottom">
+
+					    <span class="nav-main-toggle-item-inner nav-main-toggle-item-inner-bottom"></span>
+
+				    </span>
+
+			    </span>
+
+		    </div>
+
+            
+
+            <div id="nav-main-inner">
+
+                <div id="nav-main-header">
+
+                    <div type="button" class="nav-main-toggle" tabindex="0" role="button" aria-label="Close Main Navigation"> 
+
+		                <span class="nav-main-toggle-label">
+
+				            <span class="nav-main-toggle-item nav-main-toggle-item-top">
+
+					            <span class="nav-main-toggle-item-inner nav-main-toggle-item-inner-top"></span>
+
+				            </span>
+
+				            <span class="nav-main-toggle-item nav-main-toggle-item-bottom">
+
+					            <span class="nav-main-toggle-item-inner nav-main-toggle-item-inner-bottom"></span>
+
+				            </span>
+
+			            </span>
+
+		            </div>
+
+                    <svg class="svg-logo" width="80" height="70" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 70">
+
+                        <g>
+
+                            <title>U.S. Air Force Logo</title>
+
+                            <g transform="matrix(0.30864200474303516,0,0,0.30864200474303516,96.66049876374962,86.23049787780087) ">
+
+                                <polygon points="-216.59274005889893,-115.45912504196167 -239.41073322296143,-98.88313627243042 -211.62673664093018,-78.69417142868042 -202.91378498077393,-105.51613187789917 " class="fill"/>
+
+                                <polygon points="-207.52175617218018,-75.70814847946167 -184.70473957061768,-59.13417387008667 -161.90072345733643,-75.70814847946167 -184.70473957061768,-92.29115629196167 " class="fill"/>
+
+                                <polygon points="-195.99575519561768,-126.93117094039917 -279.6467409133911,-187.7141375541687 -260.1197633743286,-147.0781512260437 -232.37673664093018,-126.93117094039917 " class="fill"/>
+
+                                <polygon points="-187.24075031280518,-153.7301287651062 -304.11372089385986,-238.64913511276245 -284.5887575149536,-198.0051531791687 -194.19973468780518,-132.33217191696167 " class="fill"/>
+
+                                <polygon points="-287.54475116729736,-271.9891619682312 -301.3247194290161,-243.31515073776245 -258.9787721633911,-212.55013608932495 " class="fill"/>
+
+                                <polygon points="-166.50472736358643,-105.51613187789917 -157.78475666046143,-78.69417142868042 -130.01070880889893,-98.88313627243042 -152.83077716827393,-115.45912504196167 " class="fill"/>
+
+                                <polygon points="-137.04073810577393,-126.93117094039917 -109.2976884841919,-147.0781512260437 -89.7787675857544,-187.7141375541687 -173.42074298858643,-126.93117094039917 " class="fill"/>
+
+                                <polygon points="-182.17178058624268,-153.7301287651062 -175.22274494171143,-132.33217191696167 -84.8327226638794,-198.0051531791687 -65.3028154373169,-238.64913511276245 " class="fill"/>
+
+                                <polygon points="-81.8727617263794,-271.9891619682312 -110.4467363357544,-212.55013608932495 -68.0937089920044,-243.31515073776245 " class="fill"/>
+
+                                <path d="m-197.38074,-111.46014c0,-6.997 5.676,-12.677 12.682,-12.677c6.99,0 12.677,5.68 12.677,12.677c0,7.005 -5.687,12.68 -12.677,12.68c-7.006,-0.001 -12.682,-5.675 -12.682,-12.68z" class="fill"/>
+
+                            </g>
+
+                        </g>
+
+                    </svg>
+
+                </div>
+
+                <div id="nav-main-search">
+
+                    <div id="dnn_Header_MobileSearch" class="search-input-wrap">
+
+	
+
+                        <input id="search-input" aria-label="Search" type="search" autocomplete="off" name="header-search" placeholder="SEARCH" value="">
+
+                    
+
+</div>
+
+                </div>
+
+                <div id="nav-main-menu">
+
+                    <ul id="nav-main-menu-top-ul">
+
+	
+
+    <li class="parent ">
+
+    
+
+        <a href="https://www.amc.af.mil/" target="" aria-expanded="false">Home</a>
+
+    
+
+        <ul>
+
+        
+
+    <li class="">
+
+    
+
+        <a href="https://www.amc.af.mil/Home/WEPTAC/" target="" >WEPTAC</a>
+
+    
+
+    </li>
+
+
+
+    <li class="">
+
+    
+
+        <a href="https://www.amc.af.mil/Home/MILO-and-Small-Business/" target="" >MILO and Small Business</a>
+
+    
+
+    </li>
+
+
+
+    <li class="">
+
+    
+
+        <a href="https://www.amc.af.mil/Home/AMC-Commercial-Services/" target="" >Industry Partners</a>
+
+    
+
+    </li>
+
+
+
+    <li class="">
+
+    
+
+        <a href="https://www.amc.af.mil/Home/Workforce-Resources/" target="" >Workforce Resources</a>
+
+    
+
+    </li>
+
+
+
+        </ul>
+
+    
+
+    </li>
+
+
+
+    <li class="parent ">
+
+    
+
+        <a href="https://www.amc.af.mil/AMC-Travel-Site/" target="" aria-expanded="false">AMC Travel Site</a>
+
+    
+
+        <ul>
+
+        
+
+    <li class="parent ">
+
+    
+
+        <a href="https://www.amc.af.mil/AMC-Travel-Site/AMC-Space-Available-Travel-Page/" target="" aria-expanded="false">AMC Space Available Travel Page</a>
+
+    
+
+        <ul>
+
+        
+
+    <li class="">
+
+    
+
+        <a href="https://www.amc.af.mil/AMC-Travel-Site/AMC-Space-Available-Travel-Page/Space-Available-Email-Sign-up-Form/" target="" >Space Available Email Sign up Form</a>
+
+    
+
+    </li>
+
+
+
+        </ul>
+
+    
+
+    </li>
+
+
+
+    <li class="">
+
+    
+
+        <a href="https://www.amc.af.mil/AMC-Travel-Site/AMC-Pet-Travel-Page/" target="" >AMC Pet Travel Page</a>
+
+    
+
+    </li>
+
+
+
+    <li class="">
+
+    
+
+        <a href="https://www.amc.af.mil/AMC-Travel-Site/COVID-19/" target="" >COVID-19</a>
+
+    
+
+    </li>
+
+
+
+    <li class="">
+
+    
+
+        <a href="https://www.amc.af.mil/AMC-Travel-Site/Frequently-Asked-Questions/" target="" >Frequently Asked Questions</a>
+
+    
+
+    </li>
+
+
+
+        </ul>
+
+    
+
+    </li>
+
+
+
+    <li class="parent ">
+
+    
+
+        <a href="https://www.amc.af.mil/About-Us/" target="" aria-expanded="false">About Us</a>
+
+    
+
+        <ul>
+
+        
+
+    <li class="">
+
+    
+
+        <a href="https://www.amc.af.mil/About-Us/Biographies/" target="" >Biographies</a>
+
+    
+
+    </li>
+
+
+
+    <li class="">
+
+    
+
+        <a href="https://www.amc.af.mil/Units/AMC-History/" target="" >History</a>
+
+    
+
+    </li>
+
+
+
+    <li class="">
+
+    
+
+        <a href="https://www.amc.af.mil/About-Us/Fact-Sheets/" target="" >Fact Sheets</a>
+
+    
+
+    </li>
+
+
+
+    <li class="">
+
+    
+
+        <a href="https://www.amc.af.mil/About-Us/COMAMC-Leadership-Library/" target="" >COMAMC Leadership Library</a>
+
+    
+
+    </li>
+
+
+
+        </ul>
+
+    
+
+    </li>
+
+
+
+    <li class="parent ">
+
+    
+
+        <a href="https://www.amc.af.mil/News/" target="" aria-expanded="false">News</a>
+
+    
+
+        <ul>
+
+        
+
+    <li class="">
+
+    
+
+        <a href="https://www.amc.af.mil/News/Photos/" target="" >Photos</a>
+
+    
+
+    </li>
+
+
+
+    <li class="">
+
+    
+
+        <a href="https://www.amc.af.mil/News/Art/" target="" >Art</a>
+
+    
+
+    </li>
+
+
+
+        </ul>
+
+    
+
+    </li>
+
+
+
+    <li class="parent ">
+
+    
+
+        <a href="https://www.amc.af.mil/Units/" target="" aria-expanded="false">Units</a>
+
+    
+
+        <ul>
+
+        
+
+    <li class="parent ">
+
+    
+
+        <a href="https://www.amc.af.mil/Units/Eighteenth-Air-Force/" target="" aria-expanded="false">Eighteenth Air Force</a>
+
+    
+
+        <ul>
+
+        
+
+    <li class="">
+
+    
+
+        <a href="https://www.amc.af.mil/Units/Eighteenth-Air-Force/18th-AF-News/" target="" >18th AF News</a>
+
+    
+
+    </li>
+
+
+
+    <li class="">
+
+    
+
+        <a href="https://www.amc.af.mil/Units/Eighteenth-Air-Force/18th-AF-Units/" target="" >18th AF Units</a>
+
+    
+
+    </li>
+
+
+
+        </ul>
+
+    
+
+    </li>
+
+
+
+    <li class="">
+
+    
+
+        <a href="https://www.amc.af.mil/Units/618th-Air-Operations-Center/" target="" >618th Air Operations Center</a>
+
+    
+
+    </li>
+
+
+
+    <li class="">
+
+    
+
+        <a href="https://www.amc.af.mil/Units/515th-Air-Mobility-Operations-Wing/" target="" >515th Air Mobility Operations Wing</a>
+
+    
+
+    </li>
+
+
+
+        </ul>
+
+    
+
+    </li>
+
+
+
+    <li class="">
+
+    
+
+        <a href="https://www.amc.af.mil/Contact-Us/" target="" >Contact Us</a>
+
+    
+
+    </li>
+
+
+
+</ul>
+
+
+
+
+
+                </div>
+
+                <div id="nav-main-footer">
+
+                    <ul class=""><li class=""><a href="https://www.facebook.com/theofficialairmobilitycommand/" target="_blank" rel="noopener noreferrer" aria-label="Facebook icon opens in a new window" title="Facebook icon"><span class="social-icon fab fa-facebook-square social-link-224"></span></a></li><li class=""><a href="https://www.linkedin.com/company/air-mobility-command" target="_blank" rel="noopener noreferrer" aria-label="LinkenIn Icon opens in a new window" title="LinkenIn Icon"><span class="social-icon fa-brands fa-linkedin social-link-2436"></span></a></li><li class=""><a href="https://www.instagram.com/airmobilitycmd/" target="_blank" rel="noopener noreferrer" aria-label="Instagram icon opens in a new window" title="Instagram icon"><span class="social-icon fab fa-instagram social-link-1505"></span></a></li></ul>
+
+                </div>
+
+            </div>
+
+            <div id="nav-main-open-overlay"></div>
+
+        </nav>
+
+
+
+        <div id="logo-main">
+
+            <a href="https://www.amc.af.mil/">
+
+             
+
+                <img src="/Portals/_default/Skins/AirForce3/Assets/images/af-logo-seal.png" alt="U.S. Air Force Logo" title="U.S. Air Force"/>
+
+                
+
+                <span class="site-title">Air Mobility Command</span>
+
+                
+
+            </a>
+
+        </div>
+
+
+
+        <nav id="nav-secondary" aria-label="Search navigation">
+
+            <div id="nav-secondary-inner">
+
+                <ul class=""><li class=""><a href="https://www.af.mil/DAF-Executive-Order-Implementation/"><span class="text text-link-2512">DAF Executive Order Implementation</span></a></li><li class=""><a href="/AMC-Travel-Site/"><span class="text text-link-1694">AMC Travel Site</span></a></li><li class=""><a href="/News/"><span class="text text-link-1695">News</span></a></li><li class=""><a href="/Units/"><span class="text text-link-1696">Units</span></a></li><li class=""><a href="/About-Us/"><span class="text text-link-1728">About Us</span></a></li></ul>
+
+                <div id="dnn_Header_DesktopSearch">
+
+	
+
+                    <input type="checkbox" class="hidden-input" id="header-main-search-state" aria-label="Search" tabindex="-1" aria-hidden="true">
+
+                    <div id="main-search-open-overlay"></div>
+
+                    <div id="header-main-search">
+
+                      <div class="search-input-wrap">
+
+                        <input id="header-main-search-input" aria-label="Search" class="global-search" minlength="1" tabindex="-1" type="search" autocomplete="off" placeholder="Search topics, names, categories..." value="">
+
+                        <label class="header-main-search-toggle-label" for="header-main-search-state" tabindex="0" aria-label="Search toggle"></label>
+
+                      </div>
+
+                    </div>
+
+                
+
+</div>
+
+            </div>
+
+        </nav>
+
+    </div>
+
+
+
+</header>
+
+<div id="header-main-spacer"></div>
+
+
+
+<p><a name="skip-target"></a></p>
+
+    <!--/* //NOSONAR */--><div id="dnn_HeaderPaneTop" class="DNNEmptyPane"></div>
+
+<div id="dnn_HeaderPaneMid" class="DNNEmptyPane"></div>
+
+<div id="dnn_HeaderPaneBottom" class="DNNEmptyPane"></div>
+
+    
+
+    <main class="content ">
+
+        <!--/* //NOSONAR */--><div id="dnn_ContentPane"><div class="DnnModule DnnModule-PhotoDashboard DnnModule-37549"><a name="37549"></a>
+
+
+
+<div class="theme-container">
+
+    <div id="dnn_ctr37549_ContentPane"><!-- Start_Module_37549 --><div id="dnn_ctr37549_ModuleContent" class="DNNModuleContent ModPhotoDashboardC">
+
+	
+
+<style>
+
+    .focal-point-wrap-37549 figure figcaption h1 {
+
+        text-transform: Uppercase;
+
+    }
+
+</style>
+
+<div class="focal-point-wrap focal-point-wrap-37549" id="responsive-with-focus-37549">
+
+    <figure class="hero banner">
+
+        <picture class="fixed-aspect">
+
+            <img  data-focus-top="53" data-focus-left="36" style="object-position:36% 53%"  src="https://media.defense.gov/2022/May/03/2003001065/-1/-1/0/220503-F-YH673-1010.JPG" alt="photo of Scott AFB building" />
+
+        </picture>
+
+        
+
+            
+
+            <figcaption  class="with-text-shadow"  >
+
+                <h1>SCOTT AIR FORCE BASE PASSENGER TERMINAL</h1>
+
+            </figcaption>
+
+            
+
+        
+
+    </figure>
+
+</div>
+
+
+
+</div><!-- End_Module_37549 --></div>
+
+</div></div><div class="DnnModule DnnModule-HotInfo DnnModule-67831"><a name="67831"></a>
+
+
+
+<div class="theme-container">
+
+    <div id="dnn_ctr67831_ContentPane"><!-- Start_Module_67831 --><div id="dnn_ctr67831_ModuleContent" class="DNNModuleContent ModHotInfoC">
+
+	
+
+
+
+<script type="text/javascript">
+
+    $(document).ready(function () {
+
+        var hotinfomodule = $('.DnnModule-67831');
+
+        var modulecheck = $('#dnn_ctr67831_ModuleContent');
+
+
+
+        if (modulecheck.find('.hi-outer').length == 0) {
+
+            hotinfomodule.css('display', 'none');
+
+        }
+
+    });
+
+</script>
+
+
+
+</div><!-- End_Module_67831 --></div>
+
+</div></div><div class="DnnModule DnnModule-HotInfo DnnModule-37552"><a name="37552"></a>
+
+
+
+<div class="theme-container">
+
+    <div id="dnn_ctr37552_ContentPane"><!-- Start_Module_37552 --><div id="dnn_ctr37552_ModuleContent" class="DNNModuleContent ModHotInfoC">
+
+	
+
+
+
+<script type="text/javascript">
+
+    $(document).ready(function () {
+
+        var hotinfomodule = $('.DnnModule-37552');
+
+        var modulecheck = $('#dnn_ctr37552_ModuleContent');
+
+
+
+        if (modulecheck.find('.hi-outer').length == 0) {
+
+            hotinfomodule.css('display', 'none');
+
+        }
+
+    });
+
+</script>
+
+
+
+</div><!-- End_Module_37552 --></div>
+
+</div></div></div>
+
+<div class="container container-wide">
+
+    <div class="row">
+
+        <div id="dnn_CenterPaneWide_Top" class="col-md DNNEmptyPane"></div>
+
+    </div>
+
+</div>
+
+<div id="dnn_FullBleedPane1" class="DNNEmptyPane"></div>
+
+<div class="container">
+
+    <div id="dnn_CarouselPane" class="DNNEmptyPane"></div>
+
+</div>
+
+<div class="container">
+
+    <div class="row">
+
+        <div id="dnn_CenterPane_Top" class="col-md DNNEmptyPane"></div>
+
+    </div>
+
+    <div class="row">
+
+        <div id="dnn_CenterPane_Half1" class="col-md-6 DNNEmptyPane"></div>
+
+        <div id="dnn_CenterPane_Half2" class="col-md-6 DNNEmptyPane"></div>
+
+    </div>
+
+</div>
+
+
+
+<div class="container">
+
+    <div class="row">
+
+        <div class="col-md-9">
+
+            <div id="dnn_ContentPaneLeft"><div class="DnnModule DnnModule-DNN_HTML DnnModule-37550"><a name="37550"></a>
+
+
+
+<div class="theme-container">
+
+    <div id="dnn_ctr37550_ContentPane"><!-- Start_Module_37550 --><div id="dnn_ctr37550_ModuleContent" class="DNNModuleContent ModDNNHTMLC">
+
+	<div id="dnn_ctr37550_HtmlModule_lblContent" class="Normal">
+
+	<div>&nbsp;</div>
+
+<div>&nbsp;</div>
+
+<div>&nbsp;</div>
+
+
+</div>
+
+
+
+</div><!-- End_Module_37550 --></div>
+
+</div></div></div>
+
+            <div class="row">
+
+                <div id="dnn_ContentPaneLeftSplitLeft" class="col-md-6 DNNEmptyPane"></div>
+
+                <div id="dnn_ContentPaneLeftSplitRight" class="col-md-6 DNNEmptyPane"></div>
+
+            </div>
+
+            <div id="dnn_ContentPaneLeft2" class="DNNEmptyPane"></div>
+
+            <div class="row">
+
+                <div id="dnn_ContentPaneLeftThird1" class="col-md-4 DNNEmptyPane"></div>
+
+                <div id="dnn_ContentPaneLeftThird2" class="col-md-4 DNNEmptyPane"></div>
+
+                <div id="dnn_ContentPaneLeftThird3" class="col-md-4 DNNEmptyPane"></div>
+
+            </div>
+
+            <div id="dnn_ContentPaneLeft3" class="DNNEmptyPane"></div>
+
+        </div>
+
+        <div id="dnn_RightPane" class="col-md-3 DNNEmptyPane"></div>
+
+    </div>
+
+    <div class="row">
+
+        <div id="dnn_EvenLeft" class="col-md-4 DNNEmptyPane"></div>
+
+        <div id="dnn_EvenMiddle" class="col-md-4 DNNEmptyPane"></div>
+
+        <div id="dnn_EvenRight" class="col-md-4 DNNEmptyPane"></div>
+
+    </div>
+
+    <div class="row">
+
+        <div id="dnn_SmallSideLeft" class="col-md-3 DNNEmptyPane"></div>
+
+        <div id="dnn_SmallSideMiddle" class="col-md-6 DNNEmptyPane"></div>
+
+        <div id="dnn_SmallSideRight" class="col-md-3 DNNEmptyPane"></div>
+
+    </div>
+
+    <div class="row">
+
+        <div id="dnn_QuadFirst" class="col-md-3 DNNEmptyPane"></div>
+
+        <div id="dnn_QuadSecond" class="col-md-3 DNNEmptyPane"></div>
+
+        <div id="dnn_QuadThird" class="col-md-3 DNNEmptyPane"></div>
+
+        <div id="dnn_QuadFourth" class="col-md-3 DNNEmptyPane"></div>
+
+    </div>
+
+    <div class="row">
+
+        <div id="dnn_HalfLeft" class="col-md-6 DNNEmptyPane"></div>
+
+        <div id="dnn_HalfRight" class="col-md-6 DNNEmptyPane"></div>
+
+    </div>
+
+    <div class="row">
+
+        <div id="dnn_LeftPane" class="col-md-3"><div class="DnnModule DnnModule-DNN_HTML DnnModule-37555"><a name="37555"></a>
+
+
+
+<div class="theme-container title-container">
+
+    
+
+    <h2 class="theme-container-header border-bottom">
+
+        <span id="dnn_ctr37555_dnnTITLE_titleLabel" class="title">Quick Links</span>
+
+
+
+
+
+
+
+    </h2>
+
+    <div id="dnn_ctr37555_ContentPane" class="theme-container-content"><!-- Start_Module_37555 --><div id="dnn_ctr37555_ModuleContent" class="DNNModuleContent ModDNNHTMLC">
+
+	<div id="dnn_ctr37555_HtmlModule_lblContent" class="Normal">
+
+	<p><a href="/AMC-Travel-Site/">AMC Travel</a></p>
+
+<p><a href="/AMC-Travel-Site/AMC-Space-Available-Travel-Page/">Space Available</a></p>
+
+<p><a href="/AMC-Travel-Site/AMC-Space-Available-Travel-Page/Space-Available-Email-Sign-up-Form/">Space-A Sign Up</a></p>
+
+<p><a href="/Portals/12/AMC Tvl Pg/Passenger Terminals/AMC CONUS Terminals/Scott Air Force Base Air Passenger Terminal/AMC Gram - Scott AFB (Oct 2025).pdf?ver=KqGRNhVadE5MkZaEZGVkEg%3d%3d">Scott AFB AMC Gram</a></p>
+
+<p><a href="/AMC-Travel-Site/AMC-Pet-Travel-Page/">Pet Travel Information</a></p>
+
+<p><a href="/AMC-Travel-Site/Frequently-Asked-Questions/">Frequently Asked Questions</a></p>
+
+
+</div>
+
+
+
+</div><!-- End_Module_37555 --></div>
+
+</div></div><div class="DnnModule DnnModule-DNN_HTML DnnModule-37556"><a name="37556"></a>
+
+
+
+<div class="theme-container title-container">
+
+    
+
+    <h2 class="theme-container-header border-bottom">
+
+        <span id="dnn_ctr37556_dnnTITLE_titleLabel" class="title">Contact Information</span>
+
+
+
+
+
+
+
+    </h2>
+
+    <div id="dnn_ctr37556_ContentPane" class="theme-container-content"><!-- Start_Module_37556 --><div id="dnn_ctr37556_ModuleContent" class="DNNModuleContent ModDNNHTMLC">
+
+	<div id="dnn_ctr37556_HtmlModule_lblContent" class="Normal">
+
+	<p><strong>Scott Air Force Base Air Transportation Function (ATF) Passenger Terminal</strong><br />
+220 Heritage Drive&nbsp;<br />
+Scott AFB, IL 62225<br />
+<br />
+<strong>Email</strong>&nbsp;<br />
+scott.spacea@us.af.mil</p>
+
+<p><strong>Hours of Operation</strong><br />
+Monday - Friday</p>
+
+<p>Due to local mission requirements, the terminal is <span style="color:#ff0000;"><strong>ONLY</strong></span><span style="color:#990000;">&nbsp;</span>open&nbsp;on&nbsp;days with<strong>&nbsp;<span style="color:#ff0000;">projected roll calls</span></strong>. At this time, the&nbsp;Passenger Service Counter will open <span style="color:#ff0000;"><strong>30 minutes</strong></span>&nbsp;prior to the projected roll call.</p>
+
+<p style="text-align: center;"><a href="ht@tp://invalid.com"><img alt="72-Hour Schedule" src="/portals/12/AMC Tvl Pg/Passenger Terminals/00_PAX Terminal Master Docs/72-Hour schedule little Blue.jpg?ver=Ru6vhEl6UGwU0LulesxFcw%3d%3d" style="width: 290px; height: 190px;" title="72-Hour Schedule" /></a>&nbsp;</p>
+
+<p style="text-align: center;"><a href="/Portals/12/AMC Tvl Pg/Passenger Terminals/AMC CONUS Terminals/Scott Air Force Base Air Passenger Terminal/Scott Space A Roll Call Report.pdf?ver=fUJ4mCHbeSEUoopxRvGOoQ%3d%3d"><img alt="" src="/portals/12/AMC Tvl Pg/Passenger Terminals/00_PAX Terminal Master Docs/Roll Call Blue.jpg?ver=c6LiuKElm-KjW9dFdkQOTw%3d%3d" style="width: 150px; height: 171px;" title="" /></a></p>
+
+<p style="text-align: center;"><a href="/AMC-Travel-Site/AMC-Space-Available-Travel-Page/Space-Available-Email-Sign-up-Form/"><strong>Space Available Sign Up</strong></a></p>
+
+<p style="text-align: center;"><a href="/AMC-Travel-Site/AMC-Space-Available-Travel-Page/Space-Available-Email-Sign-up-Form/"><img alt="" src="/portals/12/AMC Tvl Pg/Passenger Terminals/AMC CONUS Terminals/Scott Air Force Base Air Passenger Terminal/Space-A Sign Up.png?ver=aU3Tx5dGGcu5ZoRaRYqQgg%3d%3d" style="width: 146px; height: 146px;" title="" /></a></p>
+
+<p style="text-align: center;">&nbsp;</p>
+
+<p style="text-align: center;">If you would like to leave us an ICE comment, please click here:</p>
+
+<p style="text-align: center;"><a href="https://ice.disa.mil/index.cfm?fa=card&amp;sp=111720">Ice Comments</a></p>
+
+<p style="text-align: center;">&nbsp;</p>
+
+
+</div>
+
+
+
+</div><!-- End_Module_37556 --></div>
+
+</div></div></div>
+
+        <div class="col-md-9">
+
+            <div id="dnn_ContentPaneRight"><div class="DnnModule DnnModule-DNN_HTML DnnModule-37551"><a name="37551"></a>
+
+
+
+<div class="theme-container title-container">
+
+    
+
+    <h2 class="theme-container-header border-bottom">
+
+        <span id="dnn_ctr37551_dnnTITLE_titleLabel" class="title">Welcome to the Scott Air Force Base Air Passenger Terminal</span>
+
+
+
+
+
+
+
+    </h2>
+
+    <div id="dnn_ctr37551_ContentPane" class="theme-container-content"><!-- Start_Module_37551 --><div id="dnn_ctr37551_ModuleContent" class="DNNModuleContent ModDNNHTMLC">
+
+	<div id="dnn_ctr37551_HtmlModule_lblContent" class="Normal">
+
+	<p style="text-align: center;"><span style="color:#ff0000;"><strong>Scott AFB Passenger Terminal is only manned during Space-Required and Space-Available missions.</strong></span></p>
+
+<p>Due to local mission requirements, our terminal only opens the day of projected roll calls that are indicated on the 72-hour schedule located in the left-hand column (for Space-A) or pre-coordinated Space-R movements.&nbsp;Mission allowing, the 72-hour forecast will be updated every duty day (Mon-Fri) No Later Than (NLT)&nbsp;1630L.</p>
+
+<p><u><strong>Space-Required Passengers</strong></u></p>
+
+<p>Space-Required Passengers (Duty Passengers) on travel orders are to check-in at the Passenger Service&nbsp;Counter. The counter opens for check-in 2&nbsp;hrs prior to departure. Duty passengers&nbsp;must&nbsp;be in line<strong>&nbsp;<span style="color:#ff0000;">NLT 1 hr 30 mins</span></strong>&nbsp;prior to scheduled departure. Those passengers who arrive after the NLT time will be re-directed to Customer Service for further re-booking information or as PCS orders instruct.</p>
+
+<p><u><strong>Space Available Passengers</strong></u></p>
+
+<p><strong><em>At this time, Roll Calls are conducted at the Passenger Service Counter 2 hours and (30) mins prior to departure.&nbsp;</em></strong>It is highly encouraged that passengers arrive&nbsp;prior to roll call time to ensure all passengers are marked <span style="color:#00923E;"><em><strong>&quot;Present&quot;</strong></em></span> for their flight.</p>
+
+<p>Space-Available Sign-Up is available in the following methods:</p>
+
+<p>1. Using the automated Sign-Up available on the AMC&rsquo;s Space Available Travel Page. Please follow the link provided in the &quot;Quick Links&quot; panel.</p>
+
+<p>2. Scanning the QR code at the bottom of the&nbsp;&quot;Contact Information&quot; panel.</p>
+
+<p>3. Email Passenger Sign-Up information to the organization&nbsp;box at <strong>scott.spacea@us.af.mil </strong></p>
+
+<p>The following information is required:</p>
+
+<p><em>Email Address, Rank/Grade, Name,&nbsp;Branch of Service, Military Status,&nbsp;Name(s) of Dependent Travelers,&nbsp;Total Seat(s)&nbsp;Required,&nbsp;Travel Eligibility Status,&nbsp;Leave Dates,&nbsp;Overseas Travel-ready Status, Destination(s).</em></p>
+
+<p style="text-align: center;"><u><strong>Space Available Reminders</strong></u></p>
+
+<p>Space Available seats are often limited, therefore, passenger planning and flexibility are&nbsp;key to Space Available travel. Please be advised that Active Duty members <span style="color:#ff0000;"><strong><u>MUST</u></strong> </span>be on leave status to sign up for Space-Available flights.&nbsp;</p>
+
+<p>There is no guarantee of transportation and reservations will not be accepted or made for any space-available traveler. The DoD is not obligated to continue an individual&#39;s travel or return the individual to the point of origin or any other point. Travelers should have sufficient personal funds to pay for commercial transportation, lodging, and other expenses if space-available transportation is not available. All associated expenses are the responsibility of the traveler. (<em>Per DODI 4515.13, Section 4, Paragraph 4.1.a.)</em></p>
+
+<p>For children under the age of ten years, without ID cards, passengers may use passports, or the child&rsquo;s DoD ID number which can be retrieved from MilConnect website:<a href="https://milconnect-pki.dmdc.osd.mil/milconnect/">&nbsp;https://milconnect-pki.dmdc.osd.mil/milconnect/</a>. If the passenger ID card does not show a DoD ID number, the PSA must solicit it from the passenger. The DoD ID number may be retrieved from the MilConnect website.<em> (Per AFI 24-605, Volume 2, Paragraph 2.25.3.)</em></p>
+
+<p style="text-align: center;"><strong><u>Baggage Allowances</u></strong></p>
+
+<p>For most aircraft, passengers are authorized two (2) bags per person, (70) pounds max weight per bag and not to exceed the dimensions of (62)<span style="color:#0000ff;"> linear inches*</span>. Additionally, passengers may have one (1) carry-on bag and one (1) personal item that <span style="color:#ff0000;"><strong><u>MUST</u></strong> </span>fit under any aircraft seat, not to exceed (45) linear inches. Please refer to the list below for specific aircraft limitations at Scott AFB.</p>
+
+<ul>
+ <li><strong>C-21:</strong>&nbsp; (1) CARRY-ON bag, not to exceed 30 lbs</li>
+ <li><strong>C-40</strong><strong>:</strong>&nbsp; (2) CHECKED bags, not to exceed 50 lbs&nbsp;per bag</li>
+ <li><strong>C-5, C-17, KC-135, and C-130</strong>:&nbsp; (2) CHECKED bags, not to exceed 70 lbs per bag</li>
+</ul>
+
+<p>For complete baggage requirements, please see an AMC passenger representative.</p>
+
+<p><span style="color:#0000ff;"><em>*Calculate linear inches by adding the bag length plus width plus height</em></span></p>
+
+<p style="text-align: center;"><em>/////////////////////////////////////////////////////////////////////////////////</em></p>
+
+<p style="text-align: center;"><u><strong>Flight Delays/Changes</strong></u></p>
+
+<p style="text-align: center;"><span style="color:#00923E;"><strong><em>***The 72-hour Flight Schedule is current as of 15 September 2026 1505L***</em></strong></span></p>
+
+<p style="text-align: center;"><span style="color:#ff0000;"><strong><em>*** All flights are subject to change or delay without prior notice.&nbsp;</em><em>Please check our 72-hour schedule regularly.&nbsp;If further updates occur, they will be posted here as soon as available ***</em>&nbsp;</strong></span></p>
+
+<p style="text-align: center;"><em>/////////////////////////////////////////////////////////////////////////////////</em></p>
+
+<p style="text-align: center;"><u><strong>Local Travel Information</strong></u><br />
+<br />
+The Scott AFB Air Transportation Function Terminal is located at 220 Heritage Drive, Bldg P8, Scott AFB, IL, 62225.&nbsp;<span style="color: unset;">We are located about 20 miles east of St. Louis, Missouri, near Belleville, Illinois. If needed, l</span>ong-term parking is available&nbsp;for a period, not to exceed two weeks.&nbsp;</p>
+
+<p style="text-align: center;">&nbsp;</p>
+
+<p style="text-align: center;"><span style="color:#0033ff;"><strong>We are committed to providing you the best possible service. Please let us know if you have any questions or concerns during your visit.</strong></span></p>
+
+
+</div>
+
+
+
+</div><!-- End_Module_37551 --></div>
+
+</div></div></div>
+
+            <div class="row">
+
+                <div id="dnn_ContentPaneRightSplitLeft" class="col-md-6 DNNEmptyPane"></div>
+
+                <div id="dnn_ContentPaneRightSplitRight" class="col-md-6 DNNEmptyPane"></div>
+
+            </div>
+
+            <div id="dnn_ContentPaneRight2" class="DNNEmptyPane"></div>
+
+        </div>
+
+    </div>
+
+</div>
+
+<div id="dnn_FullBleedPane2" class="DNNEmptyPane"></div>
+
+<div class="container">
+
+    <div class="row">
+
+        <div id="dnn_CenterPane_Mid" class="col-md DNNEmptyPane"></div>
+
+    </div>
+
+    <div class="row">
+
+        <div id="dnn_CenterPane_Third1" class="col-md-4 DNNEmptyPane"></div>
+
+        <div id="dnn_CenterPane_Third2" class="col-md-4 DNNEmptyPane"></div>
+
+        <div id="dnn_CenterPane_Third3" class="col-md-4 DNNEmptyPane"></div>
+
+    </div>
+
+    <div class="row">
+
+        <div id="dnn_CenterPane_OneThird1" class="col-md-4 DNNEmptyPane"></div>
+
+        <div id="dnn_CenterPane_TwoThirds1" class="col-md-8 DNNEmptyPane"></div>
+
+    </div>
+
+    <div class="row">
+
+        <div id="dnn_CenterPane_TwoThirds2" class="col-md-8 DNNEmptyPane"></div>
+
+        <div id="dnn_CenterPane_OneThird2" class="col-md-4 DNNEmptyPane"></div>
+
+    </div>
+
+    <div class="row">
+
+        <div id="dnn_CenterPane_OneThirdTabletSplit" class="col-lg-4 col-md-6 DNNEmptyPane"></div>
+
+        <div id="dnn_CenterPane_TwoThirdsTabletSplit" class="col-lg-8 col-md-6 DNNEmptyPane"></div>
+
+    </div>
+
+    <div class="row">
+
+        <div id="dnn_CenterPane_TwoThirdsTabletSplit2" class="col-lg-8 col-md-6 DNNEmptyPane"></div>
+
+        <div id="dnn_CenterPane_OneThirdTabletSplit2" class="col-lg-4 col-md-6 DNNEmptyPane"></div>
+
+    </div>
+
+</div>
+
+<div class="columns-outer">
+
+    <div class="columns-inner">
+
+        <div class="container container-wide columns">
+
+        <div class="row">
+
+            <div id="dnn_ContentPaneGreyLeftColumnsLeft" class="col-md column-left DNNEmptyPane"></div>
+
+            <div id="dnn_ContentPaneGreyLeftColumnsRight" class="col-md column-right DNNEmptyPane"></div>
+
+        </div>
+
+    </div>
+
+    </div>
+
+</div>
+
+<div id="dnn_FullBleedPane3" class="DNNEmptyPane"></div>
+
+<div class="columns-outer-right">
+
+    <div class="columns-inner-right">
+
+        <div class="container container-wide columns grey-right-column">
+
+            <div class="row">
+
+                <div id="dnn_ContentPaneGreyRightColumnsLeft" class="col-md gray-column-twothirds DNNEmptyPane"></div>
+
+                <div id="dnn_ColumnPaneGreyRightColumnsRight" class="col-md gray-column-third DNNEmptyPane"></div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+<div class="container">
+
+    <div class="row">
+
+        <div id="dnn_CenterPane_Mid2" class="col-md DNNEmptyPane"></div>
+
+    </div>
+
+    <div class="row">
+
+        <div id="dnn_CenterPane_FixedThird1" class="col-md-4 DNNEmptyPane"></div>
+
+        <div id="dnn_CenterPane_FixedThird2" class="col-md-4 DNNEmptyPane"></div>
+
+        <div id="dnn_CenterPane_FixedThird3" class="col-md-4 DNNEmptyPane"></div>
+
+    </div>
+
+</div>
+
+<div id="dnn_FullBleedPane4" class="DNNEmptyPane"></div>
+
+<div class="container">
+
+    <div class="row">
+
+        <div id="dnn_CenterPane_Fourth1" class="col-md-3 DNNEmptyPane"></div>
+
+        <div id="dnn_CenterPane_Fourth2" class="col-md-3 DNNEmptyPane"></div>
+
+        <div id="dnn_CenterPane_Fourth3" class="col-md-3 DNNEmptyPane"></div>
+
+        <div id="dnn_CenterPane_Fourth4" class="col-md-3 DNNEmptyPane"></div>
+
+    </div>
+
+    <div class="row">
+
+        <div id="dnn_CenterPane_FixedHalf1" class="col-md-6 DNNEmptyPane"></div>
+
+        <div id="dnn_CenterPane_FixedHalf2" class="col-md-6 DNNEmptyPane"></div>
+
+    </div>
+
+</div>
+
+<div id="dnn_FullBleedPane5" class="DNNEmptyPane"></div>
+
+<div class="container container-wide">
+
+    <div class="row">
+
+        <div id="dnn_CenterPane_FixedFourth1" class="col-md-3 DNNEmptyPane"></div>
+
+        <div id="dnn_CenterPane_FixedFourth2" class="col-md-3 DNNEmptyPane"></div>
+
+        <div id="dnn_CenterPane_FixedFourth3" class="col-md-3 DNNEmptyPane"></div>
+
+        <div id="dnn_CenterPane_FixedFourth4" class="col-md-3 DNNEmptyPane"></div>
+
+    </div>
+
+</div>
+
+<div id="dnn_FullBleedPane6" class="DNNEmptyPane"></div>
+
+<div class="container container-wide">
+
+    <div class="row">
+
+        <div id="dnn_BottomPane" class="col-md  DNNEmptyPane"></div>
+
+    </div>
+
+</div>
+
+<div id="dnn_FullBleedPane7" class="DNNEmptyPane"></div>
+
+<div class="container container-wide">
+
+    <div class="row">
+
+        <div id="dnn_CenterPaneWide_Bottom" class="col-md DNNEmptyPane"></div>
+
+    </div>
+
+</div>
+
+
+
+
+
+
+
+    </main>
+
+
+
+    <div id="dnn_BottomPaneFull" class="DNNEmptyPane"></div>
+
+
+
+    
+
+
+
+<footer id="footer-main">
+
+    <div id="footer-main-inner">
+
+        <input class="hidden-input" type="checkbox" id="footer-links1-state" tabindex="-1" aria-hidden="true"/>
+
+        <nav class="footer-links1" aria-label="Quick links">
+
+            
+
+<h1><label for='footer-links1-state'>Quick Links</label></h1>
+
+<ul class=""><li class=""><a href="/ContactUs.aspx"><span class="text text-link-631">Contact Us</span></a></li><li class=""><a href="https://www.af.mil/Accessibility/"><span class="text text-link-2440">Accessibility</span></a></li><li class=""><a href="https://www.defense.gov/Resources/DOD-Information-Quality-Guidelines/"><span class="text text-link-2441">Information Quality</span></a></li><li class=""><a href="https://open.defense.gov/"><span class="text text-link-2442">Open Government</span></a></li><li class=""><a href="https://www.esd.whs.mil/DD/plainlanguage/"><span class="text text-link-2443">Plain Language</span></a></li><li class=""><a href="https://www.usa.gov/" target="_blank" rel="noopener noreferrer" aria-label="Link to USA.gov opens in a new window"><span class="text text-link-2569">USA.gov</span></a></li><li class=""><a href="https://www.af.mil/Equal-Opportunity/" target="_blank" rel="noopener noreferrer" aria-label="Link to equal opportunity resources opens in a new window"><span class="text text-link-930">Equal Opportunity</span></a></li><li class=""><a href="https://www.compliance.af.mil/" target="_blank" rel="noopener noreferrer" aria-label="Link to FOIA, Privacy Act, and Section 508 accessibility information opens in a new window"><span class="text text-link-876">FOIA | Privacy | Section 508</span></a></li><li class=""><a href="https://www.afinspectorgeneral.af.mil/" target="_blank" rel="noopener noreferrer" aria-label="Link to the Air Force Inspector General website opens in a new window"><span class="text text-link-374">Inspector General</span></a></li><li class=""><a href="https://legalassistance.law.af.mil/AMJAMS/PublicDocket/docket.html" target="_blank" rel="noopener noreferrer" aria-label="Link to JAG court-martial docket opens in a new window"><span class="text text-link-2318">JAG Court-Martial Docket</span></a></li><li class=""><a href="https://www.af.mil/Disclaimer/" target="_blank" rel="noopener noreferrer" aria-label="Information about our website links opens in a new window"><span class="text text-link-984">Link Disclaimer</span></a></li><li class=""><a href="https://www.af.mil/Equal-Opportunity/AS/" target="_blank" rel="noopener noreferrer" aria-label="Link to Air Force No FEAR Act resources opens in a new window"><span class="text text-link-781">No FEAR Act</span></a></li><li class=""><a href="https://www.osi.af.mil/Submit-a-Tip/"><span class="text text-link-1650">OSI Tip Line</span></a></li><li class=""><a href="https://www.resilience.af.mil/" target="_blank" rel="noopener noreferrer" aria-label="Link to Air Force resilience resources opens in a new window"><span class="text text-link-673">Resilience</span></a></li><li class=""><a href="/SiteMapG/"><span class="text text-link-331">Site Map</span></a></li><li class=""><a href="https://www.veteranscrisisline.net/" target="_blank" rel="noopener noreferrer" aria-label="Link to the Veterans Crisis Line opens in a new window"><span class="text text-link-2114">Veterans Crisis Line</span></a></li></ul>
+
+        </nav>
+
+        <input class="hidden-input" type="checkbox" id="footer-links2-state" tabindex="-1" aria-hidden="true"/>
+
+        <nav class="footer-links2" aria-label="Careers links">
+
+            
+
+<h1><label for='footer-links2-state'>Careers</label></h1>
+
+<ul class=""><li class=""><a href="https://www.airforce.com" target="_blank" rel="noopener noreferrer" aria-label="Link to www.airforce.com opens in a new window"><span class="text text-link-1735">Join the Air Force</span></a></li><li class=""><a href="https://www.airforce.com/careers/pay-and-benefits" target="_blank" rel="noopener noreferrer" aria-label="Link to Air Force benefits opens in a new window"><span class="text text-link-1736">Air Force Benefits</span></a></li><li class=""><a href="https://www.af.mil/About-Us/Careers/" target="_blank" rel="noopener noreferrer" aria-label="Link to Air Force careers opens in a new window"><span class="text text-link-1734">Air Force Careers</span></a></li><li class=""><a href="https://www.afrc.af.mil/" target="_blank" rel="noopener noreferrer" aria-label="Link to the Air Force Reserve opens in a new window"><span class="text text-link-1739">Air Force Reserve</span></a></li><li class=""><a href="https://www.ang.af.mil/" target="_blank" rel="noopener noreferrer" aria-label="Link to the Air National Guard opens in a new window"><span class="text text-link-1738">Air National Guard</span></a></li><li class=""><a href="https://afciviliancareers.com/" target="_blank" rel="noopener noreferrer" aria-label="Link to Air Force civilian career options opens in a new window"><span class="text text-link-1737">Civilian Service</span></a></li></ul>
+
+        </nav>
+
+        <div class="subscribe">
+
+            <h1 class="no-mobile">Connect</h1>
+
+            <label  class="no-mobile">
+
+                Get Social with Us         
+
+            </label>
+
+            <div class="social">
+
+                <ul class=""><li class=""><a href="https://www.facebook.com/theofficialairmobilitycommand/" target="_blank" rel="noopener noreferrer" aria-label="Facebook icon opens in a new window" title="Facebook icon"><span class="social-icon fab fa-facebook-square social-link-224"></span></a></li><li class=""><a href="https://www.linkedin.com/company/air-mobility-command" target="_blank" rel="noopener noreferrer" aria-label="LinkenIn Icon opens in a new window" title="LinkenIn Icon"><span class="social-icon fa-brands fa-linkedin social-link-2436"></span></a></li><li class=""><a href="https://www.instagram.com/airmobilitycmd/" target="_blank" rel="noopener noreferrer" aria-label="Instagram icon opens in a new window" title="Instagram icon"><span class="social-icon fab fa-instagram social-link-1505"></span></a></li></ul>
+
+            </div>
+
+            <div class="subscribe-logo-wrap">
+
+                <svg class="svg-logo" width="80" height="70" xmlns="http://www.w3.org/2000/svg" >
+
+                    <g>
+
+                        <title>U.S. Air Force Logo</title>
+
+                        <g transform="matrix(0.30864200474303516,0,0,0.30864200474303516,96.66049876374962,86.23049787780087) ">
+
+                            <polygon points="-216.59274005889893,-115.45912504196167 -239.41073322296143,-98.88313627243042 -211.62673664093018,-78.69417142868042 -202.91378498077393,-105.51613187789917 " class="fill"/>
+
+                            <polygon points="-207.52175617218018,-75.70814847946167 -184.70473957061768,-59.13417387008667 -161.90072345733643,-75.70814847946167 -184.70473957061768,-92.29115629196167 " class="fill"/>
+
+                            <polygon points="-195.99575519561768,-126.93117094039917 -279.6467409133911,-187.7141375541687 -260.1197633743286,-147.0781512260437 -232.37673664093018,-126.93117094039917 " class="fill"/>
+
+                            <polygon points="-187.24075031280518,-153.7301287651062 -304.11372089385986,-238.64913511276245 -284.5887575149536,-198.0051531791687 -194.19973468780518,-132.33217191696167 " class="fill"/>
+
+                            <polygon points="-287.54475116729736,-271.9891619682312 -301.3247194290161,-243.31515073776245 -258.9787721633911,-212.55013608932495 " class="fill"/>
+
+                            <polygon points="-166.50472736358643,-105.51613187789917 -157.78475666046143,-78.69417142868042 -130.01070880889893,-98.88313627243042 -152.83077716827393,-115.45912504196167 " class="fill"/>
+
+                            <polygon points="-137.04073810577393,-126.93117094039917 -109.2976884841919,-147.0781512260437 -89.7787675857544,-187.7141375541687 -173.42074298858643,-126.93117094039917 " class="fill"/>
+
+                            <polygon points="-182.17178058624268,-153.7301287651062 -175.22274494171143,-132.33217191696167 -84.8327226638794,-198.0051531791687 -65.3028154373169,-238.64913511276245 " class="fill"/>
+
+                            <polygon points="-81.8727617263794,-271.9891619682312 -110.4467363357544,-212.55013608932495 -68.0937089920044,-243.31515073776245 " class="fill"/>
+
+                            <path d="m-197.38074,-111.46014c0,-6.997 5.676,-12.677 12.682,-12.677c6.99,0 12.677,5.68 12.677,12.677c0,7.005 -5.687,12.68 -12.677,12.68c-7.006,-0.001 -12.682,-5.675 -12.682,-12.68z" class="fill"/>
+
+                        </g>
+
+                    </g>
+
+                </svg>
+
+                <span>Official United States Air Force Website</span>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <div class="dma-footer">
+
+        <a id="dnn_Footer_hlDmaLink" rel="noreferrer noopener" href="https://www.web.mil/" target="_blank">Hosted by WEB.mil</a>
+
+    </div>  
+
+</footer>
+
+
+
+
+
+</div>
+
+
+
+        <input name="ScrollTop" type="hidden" id="ScrollTop" />
+
+        <input name="__dnnVariable" type="hidden" id="__dnnVariable" autocomplete="off" />
+
+        <script src="/portals/_default/skins/AirForce3/Assets/js/theme.build.js?cdv=2677" type="text/javascript"></script><script src="/DesktopModules/SharedLibrary/Controls/Banner/JS/GovBanner.js?cdv=2677" type="text/javascript"></script><script src="/Desktopmodules/SharedLibrary/Plugins/bootstrap4/js/bootstrap.bundle.min.js?cdv=2677" type="text/javascript"></script><script src="/DesktopModules/SharedLibrary/ValidatedPlugins/dompurify//purify.min.js?cdv=2677" type="text/javascript"></script>
+
+    </form>
+
+    <!--CDF(Javascript|/js/dnncore.js?cdv=2677|DnnBodyProvider|100)--><!--CDF(Javascript|/js/dnn.modalpopup.js?cdv=2677|DnnBodyProvider|50)--><!--CDF(Css|/Resources/Shared/stylesheets/dnndefault/7.0.0/default.css?cdv=2677|DnnPageHeaderProvider|5)--><!--CDF(Css|/DesktopModules/PhotoDashboard/module.css?cdv=2677|DnnPageHeaderProvider|10)--><!--CDF(Css|/DesktopModules/PhotoDashboard/module.css?cdv=2677|DnnPageHeaderProvider|10)--><!--CDF(Css|/DesktopModules/HotInfo/module.css?cdv=2677|DnnPageHeaderProvider|10)--><!--CDF(Css|/DesktopModules/HotInfo/module.css?cdv=2677|DnnPageHeaderProvider|10)--><!--CDF(Css|/DesktopModules/HotInfo/module.css?cdv=2677|DnnPageHeaderProvider|10)--><!--CDF(Css|/DesktopModules/HotInfo/module.css?cdv=2677|DnnPageHeaderProvider|10)--><!--CDF(Javascript|/Desktopmodules/SharedLibrary/Plugins/Skin/js/common.js?cdv=2677|DnnBodyProvider|101)--><!--CDF(Javascript|/Desktopmodules/SharedLibrary/Plugins/Mobile-Detect/mobile-detect.min.js?cdv=2677|DnnBodyProvider|100)--><!--CDF(Css|/Desktopmodules/SharedLibrary/Plugins/SocialIcons/css/fa-social-icons.css?cdv=2677|DnnPageHeaderProvider|100)--><!--CDF(Css|/Desktopmodules/SharedLibrary/Plugins/Skin/SkipNav/css/skipnav.css?cdv=2677|DnnPageHeaderProvider|100)--><!--CDF(Javascript|/Desktopmodules/SharedLibrary/Plugins/spectrum/spectrum.js?cdv=2677|DnnBodyProvider|10)--><!--CDF(Css|/Desktopmodules/SharedLibrary/Plugins/spectrum/spectrum.css?cdv=2677|DnnPageHeaderProvider|100)--><!--CDF(Css|/DesktopModules/PhotoDashboard/Layouts/ResponsiveWithFocus/template.css?cdv=2677|DnnPageHeaderProvider|11)--><!--CDF(Css|/portals/_default/skins/AirForce3/Assets/css/theme.css?cdv=2677|DnnPageHeaderProvider|1000)--><!--CDF(Javascript|/portals/_default/skins/AirForce3/Assets/js/theme.build.js?cdv=2677|DnnFormBottomProvider|1)--><!--CDF(Javascript|/DesktopModules/SharedLibrary/Controls/Banner/JS/GovBanner.js?cdv=2677|DnnFormBottomProvider|1)--><!--CDF(Javascript|/Desktopmodules/SharedLibrary/Plugins/bootstrap4/js/bootstrap.bundle.min.js?cdv=2677|DnnFormBottomProvider|100)--><!--CDF(Css|/Desktopmodules/SharedLibrary/Plugins/bootstrap4/css/bootstrap.min.css?cdv=2677|DnnPageHeaderProvider|100)--><!--CDF(Css|/Desktopmodules/SharedLibrary/ValidatedPlugins/font-awesome6/css/all.min.css?cdv=2677|DnnPageHeaderProvider|100)--><!--CDF(Css|/Desktopmodules/SharedLibrary/ValidatedPlugins/font-awesome6/css/v4-shims.min.css?cdv=2677|DnnPageHeaderProvider|100)--><!--CDF(Javascript|/DesktopModules/SharedLibrary/ValidatedPlugins/dompurify//purify.min.js?cdv=2677|DnnFormBottomProvider|100)--><!--CDF(Javascript|/Resources/libraries/jQuery/03_07_01/jquery.js?cdv=2677|DnnPageHeaderProvider|5)--><!--CDF(Javascript|/Resources/libraries/jQuery-Migrate/03_04_01/jquery-migrate.js?cdv=2677|DnnPageHeaderProvider|6)--><!--CDF(Javascript|/Resources/libraries/jQuery-UI/01_13_03/jquery-ui.min.js?cdv=2677|DnnPageHeaderProvider|10)-->
+
+    
+
+</body>
+
+</html>

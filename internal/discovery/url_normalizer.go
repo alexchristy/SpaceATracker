@@ -40,11 +40,11 @@ func NewURLNormalizer(terminalIndexURL string) (*URLNormalizer, error) {
 }
 
 // Normalize standardizes mixed relative and absolute URLs based on the configured referer/base URL.
-func (n *URLNormalizer) Normalize(target *url.URL) string {
+func (n *URLNormalizer) Normalize(target *url.URL) *url.URL {
 	// Convert to absolute URL
 	if !target.IsAbs() && !strings.HasPrefix(target.Path, n.basePath) {
 		target.Path = path.Clean(n.basePath + "/" + target.Path)
 	}
 
-	return n.u.ResolveReference(target).String()
+	return n.u.ResolveReference(target)
 }

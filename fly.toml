@@ -15,10 +15,19 @@ kill_timeout = '30s'
   release_command = "sh -c '/bin/migrate -path /db/migrations -database \"$DATABASE_URI\" up'"
 
 [env]
-  DISCOVERY_INTERVAL = '1h'
-  OTEL_EXPORTER_OTLP_PROTOCOL = 'http/protobuf'
-  OTEL_RESOURCE_ATTRIBUTES = 'service.name=spaceatracker,service.version=0.1.0,deployment.environment=production'
-  TERMINAL_INDEX_URL = 'https://www.amc.af.mil/AMC-Travel-Site/AMC-Space-Available-Travel-Page/'
+  	DISCOVERY_INTERVAL = '1h'
+  	TERMINAL_INDEX_URL = 'https://www.amc.af.mil/AMC-Travel-Site/AMC-Space-Available-Travel-Page/'
+
+	SCRAPER_INTERVAL = '1h'
+	SCRAPER_BURST_INTERVAL = '10m'
+	SCRAPER_BURST_BACKOFF_FACTOR = '1.2'
+	SCRAPER_MAX_JITTER = '2m'
+
+	AWS_ENDPOINT_URL_S3 = 'https://t3.storage.dev'
+	AWS_REGION = 'auto'
+	
+	OTEL_EXPORTER_OTLP_ENDPOINT = 'https://api.axiom.co'
+  	OTEL_EXPORTER_OTLP_PROTOCOL = 'http/protobuf'
 
 [processes]
   worker = '/bin/worker'

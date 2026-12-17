@@ -16,32 +16,31 @@ var (
 	ErrBatchAlreadyClosed = errors.New("batch already closed")
 )
 
-const upsertTerminals = `-- name: UpsertTerminals :batchexec
+const insertTerminalURLsIfAbsent = `-- name: InsertTerminalURLsIfAbsent :batchexec
 INSERT INTO discovered_terminals (url)
 VALUES ($1)
-ON CONFLICT (url)
-DO UPDATE SET url = EXCLUDED.url
+ON CONFLICT (url) DO NOTHING
 `
 
-type UpsertTerminalsBatchResults struct {
+type InsertTerminalURLsIfAbsentBatchResults struct {
 	br     pgx.BatchResults
 	tot    int
 	closed bool
 }
 
-func (q *Queries) UpsertTerminals(ctx context.Context, url []string) *UpsertTerminalsBatchResults {
+func (q *Queries) InsertTerminalURLsIfAbsent(ctx context.Context, url []string) *InsertTerminalURLsIfAbsentBatchResults {
 	batch := &pgx.Batch{}
 	for _, a := range url {
 		vals := []interface{}{
 			a,
 		}
-		batch.Queue(upsertTerminals, vals...)
+		batch.Queue(insertTerminalURLsIfAbsent, vals...)
 	}
 	br := q.db.SendBatch(ctx, batch)
-	return &UpsertTerminalsBatchResults{br, len(url), false}
+	return &InsertTerminalURLsIfAbsentBatchResults{br, len(url), false}
 }
 
-func (b *UpsertTerminalsBatchResults) Exec(f func(int, error)) {
+func (b *InsertTerminalURLsIfAbsentBatchResults) Exec(f func(int, error)) {
 	defer b.br.Close()
 	for t := 0; t < b.tot; t++ {
 		if b.closed {
@@ -57,7 +56,7 @@ func (b *UpsertTerminalsBatchResults) Exec(f func(int, error)) {
 	}
 }
 
-func (b *UpsertTerminalsBatchResults) Close() error {
+func (b *InsertTerminalURLsIfAbsentBatchResults) Close() error {
 	b.closed = true
 	return b.br.Close()
 }
