@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
@@ -181,6 +182,39 @@ func mapDocFormatToDb(df terminal.DocumentFormat) (dbgen.DocumentFormat, error) 
 	}
 }
 
+func mapDocTypeFromDb(dt dbgen.DocumentType) (terminal.DocumentType, error) {
+	switch dt {
+	case dbgen.DocumentTypeSchedule72h:
+		return terminal.DocumentTypeSchedule72h, nil
+	default:
+		return "", fmt.Errorf("unknown db document type: %s", dt)
+	}
+}
+
+func mapDocFormatFromDb(df dbgen.DocumentFormat) (terminal.DocumentFormat, error) {
+	switch df {
+	case dbgen.DocumentFormatPdf:
+		return terminal.DocumentFormatPdf, nil
+	case dbgen.DocumentFormatPptx:
+		return terminal.DocumentFormatPptx, nil
+	default:
+		return "", fmt.Errorf("unknown db document format: %s", df)
+	}
+}
+
+func mapDocStatusFromDb(ds dbgen.DocumentStatus) (terminal.DocumentStatus, error) {
+	switch ds {
+	case dbgen.DocumentStatusPENDING:
+		return terminal.DocumentStatusPending, nil
+	case dbgen.DocumentStatusREADY:
+		return terminal.DocumentStatusReady, nil
+	case dbgen.DocumentStatusEXTRACTED:
+		return terminal.DocumentStatusExtracted, nil
+	default:
+		return "", fmt.Errorf("unknown db document status: %s", ds)
+	}
+}
+
 // InsertDocumentIfNew inserts a pending terminal document and returns its ID and discovery timestamp,
 // or ErrDocumentExists if a document with the same hash already exists.
 func (p *PostgresAdapter) InsertDocumentIfNew(ctx context.Context, terminalID int32, docType terminal.DocumentType, docFormat terminal.DocumentFormat, docURL, hash string) (docID int32, discoveredAt time.Time, err error) {
@@ -245,6 +279,135 @@ func (p *PostgresAdapter) SetDocumentReady(ctx context.Context, docID int32, arc
 	)
 	if err != nil {
 		return fmt.Errorf("set document %d to ready status: %w", docID, err)
+	}
+
+	return nil
+}
+
+// GetReadyDocuments returns all READY PDF documents paired with their owning terminal metadata,
+// ordered from oldest to newest discovery time.
+func (p *PostgresAdapter) GetReadyDocuments(ctx context.Context) (docs []terminal.DocumentWithTerminal, err error) {
+	ctx, span := p.tracer.Start(ctx, PostgresAdapterName+".GetReadyDocuments")
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+		}
+		span.End()
+	}()
+
+	rows, err := p.queries.GetReadyPDFDocuments(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("query ready pdf documents: %w", err)
+	}
+
+	docs = make([]terminal.DocumentWithTerminal, 0, len(rows))
+	for i := range rows {
+		row := &rows[i]
+		docType, err := mapDocTypeFromDb(row.Type)
+		if err != nil {
+			return nil, fmt.Errorf("convert document %d type: %w", row.ID, err)
+		}
+
+		docFormat, err := mapDocFormatFromDb(row.Format)
+		if err != nil {
+			return nil, fmt.Errorf("convert document %d format: %w", row.ID, err)
+		}
+
+		docStatus, err := mapDocStatusFromDb(row.Status)
+		if err != nil {
+			return nil, fmt.Errorf("convert document %d status: %w", row.ID, err)
+		}
+
+		if row.ArchiveUrl == nil || *row.ArchiveUrl == "" {
+			return nil, fmt.Errorf("ready document %d has empty archive URL", row.ID)
+		}
+
+		docs = append(docs, terminal.DocumentWithTerminal{
+			Document: terminal.Document{
+				ID:           row.ID,
+				TerminalID:   row.TerminalID,
+				Type:         docType,
+				Format:       docFormat,
+				SourceURL:    row.SourceUrl,
+				Hash:         row.Hash,
+				ArchiveURL:   *row.ArchiveUrl,
+				DiscoveredAt: row.DiscoveredAt,
+				Status:       docStatus,
+			},
+			Terminal: terminal.Terminal{
+				ID:      row.TerminalID,
+				Name:    row.TerminalName,
+				PageURL: row.TerminalPageUrl,
+			},
+		})
+	}
+
+	span.SetAttributes(attribute.Int("document_count", len(docs)))
+
+	return docs, nil
+}
+
+// SaveRawFlights atomically transitions a READY document to EXTRACTED and persists its extracted raw flights.
+// Returns ErrDocumentNotReady if the document does not exist or is not in READY status.
+func (p *PostgresAdapter) SaveRawFlights(ctx context.Context, docID int32, flights []terminal.RawFlight) (err error) {
+	ctx, span := p.tracer.Start(ctx, PostgresAdapterName+".SaveRawFlights")
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+		}
+		span.End()
+	}()
+
+	span.SetAttributes(
+		attribute.Int64("document_id", int64(docID)),
+		attribute.Int("flight_count", len(flights)),
+	)
+
+	tx, err := p.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin transaction for document %d: %w", docID, err)
+	}
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
+
+	qtx := p.queries.WithTx(tx)
+
+	rowsAffected, err := qtx.SetDocumentExtracted(ctx, docID)
+	if err != nil {
+		return fmt.Errorf("mark document %d extracted: %w", docID, err)
+	}
+	if rowsAffected == 0 {
+		return ErrDocumentNotReady
+	}
+
+	if len(flights) > 0 {
+		params := make([]dbgen.InsertRawFlightsParams, len(flights))
+		for i, f := range flights {
+			destinations := f.Destinations
+			if destinations == nil {
+				destinations = []string{}
+			}
+
+			params[i] = dbgen.InsertRawFlightsParams{
+				DocumentID:   docID,
+				Date:         f.Date,
+				RollCall:     f.RollCall,
+				Destinations: destinations,
+				Seats:        f.Seats,
+				Remarks:      f.Remarks,
+			}
+		}
+
+		if _, err = qtx.InsertRawFlights(ctx, params); err != nil {
+			return fmt.Errorf("insert raw flights for document %d: %w", docID, err)
+		}
+	}
+
+	if err = tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit raw flights for document %d: %w", docID, err)
 	}
 
 	return nil

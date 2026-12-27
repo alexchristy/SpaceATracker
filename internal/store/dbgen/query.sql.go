@@ -10,6 +10,73 @@ import (
 	"time"
 )
 
+const getReadyPDFDocuments = `-- name: GetReadyPDFDocuments :many
+SELECT
+	d.id,
+	d.terminal_id,
+	d.type,
+	d.format,
+	d.source_url,
+	d.hash,
+	d.archive_url,
+	d.discovered_at,
+	d.status,
+	t.name AS terminal_name,
+	t.page_url AS terminal_page_url
+FROM terminal_documents d
+JOIN terminals t ON t.id = d.terminal_id
+WHERE d.status = 'READY'
+	AND d.format = 'pdf'
+	AND d.archive_url IS NOT NULL
+ORDER BY d.discovered_at ASC, d.id ASC
+`
+
+type GetReadyPDFDocumentsRow struct {
+	ID              int32          `json:"id"`
+	TerminalID      int32          `json:"terminal_id"`
+	Type            DocumentType   `json:"type"`
+	Format          DocumentFormat `json:"format"`
+	SourceUrl       string         `json:"source_url"`
+	Hash            string         `json:"hash"`
+	ArchiveUrl      *string        `json:"archive_url"`
+	DiscoveredAt    time.Time      `json:"discovered_at"`
+	Status          DocumentStatus `json:"status"`
+	TerminalName    string         `json:"terminal_name"`
+	TerminalPageUrl string         `json:"terminal_page_url"`
+}
+
+func (q *Queries) GetReadyPDFDocuments(ctx context.Context) ([]GetReadyPDFDocumentsRow, error) {
+	rows, err := q.db.Query(ctx, getReadyPDFDocuments)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetReadyPDFDocumentsRow
+	for rows.Next() {
+		var i GetReadyPDFDocumentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TerminalID,
+			&i.Type,
+			&i.Format,
+			&i.SourceUrl,
+			&i.Hash,
+			&i.ArchiveUrl,
+			&i.DiscoveredAt,
+			&i.Status,
+			&i.TerminalName,
+			&i.TerminalPageUrl,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getTerminalURLs = `-- name: GetTerminalURLs :many
 SELECT url
 FROM discovered_terminals
@@ -66,6 +133,29 @@ func (q *Queries) InsertDocumentIfAbsent(ctx context.Context, arg InsertDocument
 	var i InsertDocumentIfAbsentRow
 	err := row.Scan(&i.ID, &i.DiscoveredAt)
 	return i, err
+}
+
+type InsertRawFlightsParams struct {
+	DocumentID   int32    `json:"document_id"`
+	Date         *string  `json:"date"`
+	RollCall     *string  `json:"roll_call"`
+	Destinations []string `json:"destinations"`
+	Seats        *string  `json:"seats"`
+	Remarks      []string `json:"remarks"`
+}
+
+const setDocumentExtracted = `-- name: SetDocumentExtracted :execrows
+UPDATE terminal_documents
+SET status = 'EXTRACTED'
+WHERE id = $1 AND status = 'READY'
+`
+
+func (q *Queries) SetDocumentExtracted(ctx context.Context, id int32) (int64, error) {
+	result, err := q.db.Exec(ctx, setDocumentExtracted, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setDocumentReady = `-- name: SetDocumentReady :execrows

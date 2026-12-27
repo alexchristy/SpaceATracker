@@ -97,6 +97,7 @@ var flightExtractSchema = map[string]any{
 	"additionalProperties": false,
 }
 
+// Sentinel errors returned by Gemini client validation and API handling.
 var (
 	ErrEmptyGeminiAPIKey = errors.New("gemini api key cannot be empty")
 	ErrEmptyPDF          = errors.New("pdf payload cannot be empty")
@@ -111,8 +112,7 @@ type geminiClient struct {
 // NewGemini constructs a generic Gemini API client for all GenAI interactions.
 func NewGemini(ctx context.Context, apiKey string, tracer trace.Tracer) (*geminiClient, error) {
 	if apiKey == "" {
-		err = ErrEmptyGeminiAPIKey
-		return nil, err
+		return nil, ErrEmptyGeminiAPIKey
 	}
 
 	svc, err := genai.NewClient(ctx, &genai.ClientConfig{
@@ -128,8 +128,8 @@ func NewGemini(ctx context.Context, apiKey string, tracer trace.Tracer) (*gemini
 	}, nil
 }
 
-// ExtractFlights extracts raw scheduled departure rows from a Space-A schedule PDF.
-func (c *geminiClient) ExtractFlights(ctx context.Context, pdf []byte) (result terminal.RawScheduleFlightExtraction, err error) {
+// ExtractFlights extracts raw scheduled departure rows and call metadata from a Space-A schedule PDF.
+func (c *geminiClient) ExtractFlights(ctx context.Context, pdf []byte) (result terminal.ExtractionResult, err error) {
 	ctx, span := c.tracer.Start(ctx, GeminiClientName+".ExtractFlights")
 	defer func() {
 		if err != nil {
@@ -141,11 +141,12 @@ func (c *geminiClient) ExtractFlights(ctx context.Context, pdf []byte) (result t
 
 	if len(pdf) == 0 {
 		err = ErrEmptyPDF
-		return terminal.RawScheduleFlightExtraction{}, err
+		return terminal.ExtractionResult{}, err
 	}
 
 	span.SetAttributes(
 		attribute.String("model", string(flightExtractModel)),
+		attribute.String("media_resolution", string(flightExtractMediaResolution)),
 		attribute.Int("pdf_bytes", len(pdf)),
 	)
 
@@ -186,23 +187,27 @@ func (c *geminiClient) ExtractFlights(ctx context.Context, pdf []byte) (result t
 		}),
 	})
 	if err != nil {
-		return terminal.RawScheduleFlightExtraction{}, fmt.Errorf("create gemini flight extraction interaction: %w", err)
+		return terminal.ExtractionResult{}, fmt.Errorf("create gemini flight extraction interaction: %w", err)
 	}
 
 	interaction := res.GetInteraction()
 	if interaction == nil {
 		err = ErrEmptyGeminiOutput
-		return terminal.RawScheduleFlightExtraction{}, err
+		return terminal.ExtractionResult{}, err
 	}
 
+	var tokenUsage terminal.TokenUsage
 	if usage := interaction.GetUsage(); usage != nil {
 		if inTok := usage.GetTotalInputTokens(); inTok != nil {
+			tokenUsage.PromptTokens = int64(*inTok)
 			span.SetAttributes(attribute.Int("input_tokens", *inTok))
 		}
 		if outTok := usage.GetTotalOutputTokens(); outTok != nil {
+			tokenUsage.ResponseTokens = int64(*outTok)
 			span.SetAttributes(attribute.Int("output_tokens", *outTok))
 		}
 		if thoughtTok := usage.GetTotalThoughtTokens(); thoughtTok != nil {
+			tokenUsage.ThoughtTokens = int64(*thoughtTok)
 			span.SetAttributes(attribute.Int("thought_tokens", *thoughtTok))
 		}
 	}
@@ -210,11 +215,23 @@ func (c *geminiClient) ExtractFlights(ctx context.Context, pdf []byte) (result t
 	outputText := interaction.GetOutputText()
 	if outputText == nil || *outputText == "" {
 		err = ErrEmptyGeminiOutput
-		return terminal.RawScheduleFlightExtraction{}, err
+		return terminal.ExtractionResult{}, err
 	}
 
-	if err = json.Unmarshal([]byte(*outputText), &result); err != nil {
-		return terminal.RawScheduleFlightExtraction{}, fmt.Errorf("unmarshal gemini flight extraction response: %w", err)
+	responseBytes := len(*outputText)
+	span.SetAttributes(attribute.Int("response_bytes", responseBytes))
+
+	var payload terminal.RawScheduleFlightExtraction
+	if err = json.Unmarshal([]byte(*outputText), &payload); err != nil {
+		return terminal.ExtractionResult{}, fmt.Errorf("unmarshal gemini flight extraction response: %w", err)
+	}
+
+	result = terminal.ExtractionResult{
+		Flights:         payload.Flights,
+		Model:           string(flightExtractModel),
+		MediaResolution: string(flightExtractMediaResolution),
+		ResponseBytes:   responseBytes,
+		Usage:           tokenUsage,
 	}
 
 	span.SetAttributes(attribute.Int("extracted_flights", len(result.Flights)))

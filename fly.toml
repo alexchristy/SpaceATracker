@@ -23,6 +23,9 @@ kill_timeout = '30s'
 	SCRAPER_BURST_BACKOFF_FACTOR = '1.2'
 	SCRAPER_MAX_JITTER = '2m'
 
+	EXTRACT_INTERVAL = '5m'
+	EXTRACT_MAX_CONCURRENCY = '3'
+
 	AWS_ENDPOINT_URL_S3 = 'https://t3.storage.dev'
 	AWS_REGION = 'auto'
 	

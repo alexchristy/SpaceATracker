@@ -55,9 +55,9 @@ func (ns NullDocumentFormat) Value() (driver.Value, error) {
 type DocumentStatus string
 
 const (
-	DocumentStatusPENDING DocumentStatus = "PENDING"
-	DocumentStatusREADY   DocumentStatus = "READY"
-	DocumentStatusDELETE  DocumentStatus = "DELETE"
+	DocumentStatusPENDING   DocumentStatus = "PENDING"
+	DocumentStatusREADY     DocumentStatus = "READY"
+	DocumentStatusEXTRACTED DocumentStatus = "EXTRACTED"
 )
 
 func (e *DocumentStatus) Scan(src interface{}) error {
@@ -224,6 +224,17 @@ func (ns NullTerminalReviewReason) Value() (driver.Value, error) {
 type DiscoveredTerminal struct {
 	ID  int64  `json:"id"`
 	Url string `json:"url"`
+}
+
+type RawFlight struct {
+	ID           int64     `json:"id"`
+	DocumentID   int32     `json:"document_id"`
+	Date         *string   `json:"date"`
+	RollCall     *string   `json:"roll_call"`
+	Destinations []string  `json:"destinations"`
+	Seats        *string   `json:"seats"`
+	Remarks      []string  `json:"remarks"`
+	ExtractedAt  time.Time `json:"extracted_at"`
 }
 
 type Terminal struct {

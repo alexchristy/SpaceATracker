@@ -324,3 +324,142 @@ func TestS3Client_UploadFile_Error(t *testing.T) {
 		})
 	}
 }
+
+func TestS3Client_DownloadFile_Success(t *testing.T) {
+	t.Parallel()
+
+	wantBody := []byte("%PDF-1.7\n%downloaded-schedule")
+
+	var (
+		mu        sync.Mutex
+		gotMethod string
+		gotPath   string
+	)
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		gotMethod = r.Method
+		gotPath = r.URL.Path
+		mu.Unlock()
+
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(wantBody)
+	}))
+	defer ts.Close()
+
+	recorder, tracer := telemetrytest.SetupTracer(t)
+	c := newTestS3Client(t, ts.URL, ts.Client(), tracer)
+
+	got, err := c.DownloadFile(t.Context(), "test-bucket", "docs/schedule.pdf")
+	if err != nil {
+		t.Fatalf("DownloadFile() unexpected error: %v", err)
+	}
+
+	mu.Lock()
+	method, path := gotMethod, gotPath
+	mu.Unlock()
+
+	if method != http.MethodGet {
+		t.Errorf("request method = %q, want %q", method, http.MethodGet)
+	}
+	if wantPath := "/test-bucket/docs/schedule.pdf"; path != wantPath {
+		t.Errorf("request path = %q, want %q", path, wantPath)
+	}
+	if !bytes.Equal(got, wantBody) {
+		t.Errorf("DownloadFile() body = %q, want %q", string(got), string(wantBody))
+	}
+
+	spans := recorder.Ended()
+	if gotCount, wantCount := len(spans), 1; gotCount != wantCount {
+		t.Fatalf("DownloadFile() recorded %d spans, want %d", gotCount, wantCount)
+	}
+	if gotName, wantName := spans[0].Name(), S3ClientName+".DownloadFile"; gotName != wantName {
+		t.Errorf("DownloadFile() span name = %q, want %q", gotName, wantName)
+	}
+	if gotCode, wantCode := spans[0].Status().Code, codes.Unset; gotCode != wantCode {
+		t.Errorf("DownloadFile() span status = %v, want %v", gotCode, wantCode)
+	}
+}
+
+func TestS3Client_DownloadFile_Error(t *testing.T) {
+	t.Parallel()
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/xml")
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`<Error><Code>InternalError</Code><Message>download failed</Message></Error>`))
+	}))
+	defer ts.Close()
+
+	recorder, tracer := telemetrytest.SetupTracer(t)
+	c := newTestS3Client(t, ts.URL, ts.Client(), tracer)
+
+	got, err := c.DownloadFile(t.Context(), "test-bucket", "docs/schedule.pdf")
+	if err == nil {
+		t.Fatal("DownloadFile() error = nil, want error")
+	}
+	if got != nil {
+		t.Errorf("DownloadFile() data = %q, want nil on error", string(got))
+	}
+
+	spans := recorder.Ended()
+	if gotCount, wantCount := len(spans), 1; gotCount != wantCount {
+		t.Fatalf("DownloadFile() recorded %d spans, want %d", gotCount, wantCount)
+	}
+	if gotCode, wantCode := spans[0].Status().Code, codes.Error; gotCode != wantCode {
+		t.Errorf("DownloadFile() span status = %v, want %v", gotCode, wantCode)
+	}
+}
+
+func TestS3Client_ObjectKeyFromURL(t *testing.T) {
+	t.Parallel()
+
+	t.Run("round-trips PublicObjectLocation keys", func(t *testing.T) {
+		t.Parallel()
+
+		keys := []string{
+			"doc.pdf",
+			"schedules/2026/doc.pdf",
+			"schedule_72h-Altus AFB Passenger Terminal-deadbeef-2026-09-16T14-30-45.123Z.pdf",
+		}
+
+		c := &s3Client{BaseEndpoint: "https://t3.storage.dev"}
+		for _, wantKey := range keys {
+			archiveURL, err := c.PublicObjectLocation("spacea-bucket", wantKey)
+			if err != nil {
+				t.Fatalf("PublicObjectLocation(%q) unexpected error: %v", wantKey, err)
+			}
+
+			gotKey, err := c.ObjectKeyFromURL(archiveURL)
+			if err != nil {
+				t.Fatalf("ObjectKeyFromURL(%q) unexpected error: %v", archiveURL, err)
+			}
+			if gotKey != wantKey {
+				t.Errorf("ObjectKeyFromURL(%q) = %q, want %q", archiveURL, gotKey, wantKey)
+			}
+		}
+	})
+
+	t.Run("rejects invalid archive URLs", func(t *testing.T) {
+		t.Parallel()
+
+		invalidURLs := []string{
+			"",
+			"://malformed",
+			"/relative/path.pdf",
+			"https://my-bucket.s3.example.com",
+			"https://my-bucket.s3.example.com/",
+		}
+
+		c := &s3Client{}
+		for _, archiveURL := range invalidURLs {
+			gotKey, err := c.ObjectKeyFromURL(archiveURL)
+			if !errors.Is(err, ErrInvalidArchiveURL) {
+				t.Errorf("ObjectKeyFromURL(%q) error = %v, want %v", archiveURL, err, ErrInvalidArchiveURL)
+			}
+			if gotKey != "" {
+				t.Errorf("ObjectKeyFromURL(%q) = %q, want empty string", archiveURL, gotKey)
+			}
+		}
+	})
+}

@@ -14,6 +14,7 @@ import (
 	"github.com/alexchristy/SpaceATracker/internal/client"
 	"github.com/alexchristy/SpaceATracker/internal/config"
 	"github.com/alexchristy/SpaceATracker/internal/discovery"
+	"github.com/alexchristy/SpaceATracker/internal/extract"
 	"github.com/alexchristy/SpaceATracker/internal/scraper"
 	"github.com/alexchristy/SpaceATracker/internal/store"
 	"github.com/alexchristy/SpaceATracker/internal/telemetry"
@@ -63,6 +64,8 @@ func run(logger *slog.Logger) error {
 		slog.String("terminal_index_url", cfg.TerminalIndexURL),
 		slog.Duration("discovery_interval", cfg.DiscoveryInterval),
 		slog.Duration("scraper_interval", cfg.ScraperInterval),
+		slog.Duration("extract_interval", cfg.ExtractInterval),
+		slog.Int("extract_max_concurrency", cfg.ExtractMaxConcurrency),
 	)
 
 	// Connect to database
@@ -98,6 +101,12 @@ func run(logger *slog.Logger) error {
 	)
 	if err != nil {
 		return fmt.Errorf("initialize s3 client: %w", err)
+	}
+
+	// Configure Gemini client
+	geminiClient, err := client.NewGemini(ctx, cfg.GeminiAPIKey, tel.Tracer)
+	if err != nil {
+		return fmt.Errorf("initialize gemini client: %w", err)
 	}
 
 	// Initialize wait group
@@ -163,6 +172,38 @@ func run(logger *slog.Logger) error {
 	go func() {
 		defer wg.Done()
 		scraperWorker.Run(ctx)
+	}()
+
+	// Service: Flight Extract
+	extractLogger := logger.With(slog.String("worker", extract.ServiceName))
+	extractCfg := &extract.ServiceConfig{
+		Store:          db,
+		ObjectStore:    s3Client,
+		Extractor:      geminiClient,
+		BucketName:     cfg.BucketName,
+		MaxConcurrency: cfg.ExtractMaxConcurrency,
+		Tracer:         tel.Tracer,
+		Meter:          tel.Meter,
+		Logger:         extractLogger,
+	}
+	extractSvc, err := extract.NewService(extractCfg)
+	if err != nil {
+		return fmt.Errorf("initialize extract service: %w", err)
+	}
+
+	extractWorkerCfg := worker.TimedWorkerConfig{
+		Logger:   extractLogger,
+		Interval: cfg.ExtractInterval,
+		Task: func(workerCtx context.Context) error {
+			return extractSvc.Execute(workerCtx)
+		},
+	}
+
+	extractWorker := worker.NewTimedWorker(extractWorkerCfg)
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		extractWorker.Run(ctx)
 	}()
 
 	// Block until canceled by OS
