@@ -13,8 +13,11 @@ func defaultValidEnvOpts() env.Options {
 			"DATABASE_URI":                 "postgresql://username:hellothere@hostname:port/database_name?option=value",
 			"TERMINAL_INDEX_URL":           "https://www.example.com",
 			"SCRAPER_API_KEY":              "this-is-a-fake-api-key",
+			"GEMINI_API_KEY":               "this-is-a-fake-gemini-key",
 			"DISCOVERY_INTERVAL":           "1s",
 			"SCRAPER_INTERVAL":             "1h",
+			"EXTRACT_INTERVAL":             "5m",
+			"EXTRACT_MAX_CONCURRENCY":      "3",
 			"AWS_ENDPOINT_URL_S3":          "https://www.s3.for.me.com",
 			"AWS_REGION":                   "us-middle-59",
 			"BUCKET_NAME":                  "my-test-bucket",
@@ -269,6 +272,55 @@ func Test_parse(t *testing.T) {
 					t.Errorf("ScraperBurstBackoffFactor = %v, want %v", cfg.ScraperBurstBackoffFactor, want)
 				}
 			},
+		},
+		{
+			name: "missing gemini api key",
+			mutate: func(opts *env.Options) {
+				delete(opts.Environment, "GEMINI_API_KEY")
+			},
+			wantErr: true,
+		},
+		{
+			name: "missing extract interval populates default value",
+			mutate: func(opts *env.Options) {
+				delete(opts.Environment, "EXTRACT_INTERVAL")
+			},
+			wantErr: false,
+			validate: func(t *testing.T, cfg Config) {
+				t.Helper()
+				want := 5 * time.Minute
+				if cfg.ExtractInterval != want {
+					t.Errorf("ExtractInterval = %v, want %v", cfg.ExtractInterval, want)
+				}
+			},
+		},
+		{
+			name: "missing extract max concurrency populates default value",
+			mutate: func(opts *env.Options) {
+				delete(opts.Environment, "EXTRACT_MAX_CONCURRENCY")
+			},
+			wantErr: false,
+			validate: func(t *testing.T, cfg Config) {
+				t.Helper()
+				const want = 3
+				if cfg.ExtractMaxConcurrency != want {
+					t.Errorf("ExtractMaxConcurrency = %d, want %d", cfg.ExtractMaxConcurrency, want)
+				}
+			},
+		},
+		{
+			name: "non-positive extract interval",
+			mutate: func(opts *env.Options) {
+				opts.Environment["EXTRACT_INTERVAL"] = "0s"
+			},
+			wantErr: true,
+		},
+		{
+			name: "extract max concurrency less than one",
+			mutate: func(opts *env.Options) {
+				opts.Environment["EXTRACT_MAX_CONCURRENCY"] = "0"
+			},
+			wantErr: true,
 		},
 	}
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 )
 
 // DocumentType identifies the category of a terminal schedule document.
@@ -16,8 +17,37 @@ const (
 	DocumentTypeSchedule72h DocumentType = "schedule_72h"
 )
 
+// DocumentStatus identifies the processing lifecycle state of a terminal document.
+type DocumentStatus string
+
+// Supported terminal document lifecycle statuses.
+const (
+	DocumentStatusPending   DocumentStatus = "PENDING"
+	DocumentStatusReady     DocumentStatus = "READY"
+	DocumentStatusExtracted DocumentStatus = "EXTRACTED"
+)
+
 // DocumentFormat identifies the file format of a scraped terminal document.
 type DocumentFormat string
+
+// Document represents a scraped terminal document record stored in the database.
+type Document struct {
+	ID           int32
+	TerminalID   int32
+	Type         DocumentType
+	Format       DocumentFormat
+	SourceURL    string
+	Hash         string
+	ArchiveURL   string
+	DiscoveredAt time.Time
+	Status       DocumentStatus
+}
+
+// DocumentWithTerminal pairs a stored terminal document with its owning terminal metadata.
+type DocumentWithTerminal struct {
+	Document Document
+	Terminal Terminal
+}
 
 // ErrUnknownFormat is returned when a document does not match any supported format signature.
 var ErrUnknownFormat = errors.New("unknown document format")

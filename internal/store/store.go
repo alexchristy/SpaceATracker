@@ -7,3 +7,7 @@ import "errors"
 
 // ErrDocumentExists is returned when inserting a document whose content hash already exists.
 var ErrDocumentExists = errors.New("document already exists")
+
+// ErrDocumentNotReady is returned when attempting to save extracted flights for a document
+// that does not exist or is no longer in READY status.
+var ErrDocumentNotReady = errors.New("document is not ready for extraction")

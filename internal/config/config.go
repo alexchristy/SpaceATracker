@@ -14,6 +14,7 @@ type Config struct {
 	DatabaseURI      string `env:"DATABASE_URI,required,notEmpty"`
 	TerminalIndexURL string `env:"TERMINAL_INDEX_URL,required,notEmpty"`
 	ScraperAPIKey    string `env:"SCRAPER_API_KEY,required,notEmpty"`
+	GeminiAPIKey     string `env:"GEMINI_API_KEY,required,notEmpty"`
 	AWSEndpointURLS3 string `env:"AWS_ENDPOINT_URL_S3,required,notEmpty"`
 	BucketName       string `env:"BUCKET_NAME,required,notEmpty"`
 
@@ -23,6 +24,8 @@ type Config struct {
 	ScraperBurstInterval      time.Duration `env:"SCRAPER_BURST_INTERVAL" envDefault:"10m"`
 	ScraperMaxJitter          time.Duration `env:"SCRAPER_MAX_JITTER" envDefault:"120s"`
 	ScraperBurstBackoffFactor float64       `env:"SCRAPER_BURST_BACKOFF_FACTOR" envDefault:"1.2"`
+	ExtractInterval           time.Duration `env:"EXTRACT_INTERVAL" envDefault:"5m"`
+	ExtractMaxConcurrency     int           `env:"EXTRACT_MAX_CONCURRENCY" envDefault:"3"`
 	AWSRegion                 string        `env:"AWS_REGION" envDefault:"auto"`
 }
 
@@ -56,6 +59,14 @@ func validate(cfg *Config) error {
 
 	if cfg.ScraperBurstBackoffFactor <= 1 {
 		return fmt.Errorf("scraper burst backoff factor must be greater than 1")
+	}
+
+	if cfg.ExtractInterval <= 0 {
+		return fmt.Errorf("extract interval %s must be greater than 0", cfg.ExtractInterval)
+	}
+
+	if cfg.ExtractMaxConcurrency < 1 {
+		return fmt.Errorf("extract max concurrency %d must be at least 1", cfg.ExtractMaxConcurrency)
 	}
 
 	return nil

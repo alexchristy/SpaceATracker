@@ -745,3 +745,250 @@ func TestPostgres_SetDocumentReady(t *testing.T) {
 		assertSpan(t, recorder, store.PostgresAdapterName+".SetDocumentReady", codes.Unset)
 	})
 }
+
+func TestPostgres_GetReadyDocuments(t *testing.T) {
+	pool, recorder, adapter := newTestAdapter(t)
+	termA := seedTerminal(t, pool, "Ramstein AB", "https://example.com/ramstein")
+	termB := seedTerminal(t, pool, "McGuire AFB", "https://example.com/mcguire")
+
+	seed := newSeedAdapter(pool)
+
+	// Excluded: PENDING PDF, READY PPTX, and already EXTRACTED PDF.
+	seedDocument(t, pool, termA.ID, terminal.DocumentFormatPdf, "https://example.com/pending.pdf", testHash("1"))
+
+	pptxID := seedDocument(t, pool, termA.ID, terminal.DocumentFormatPptx, "https://example.com/ready.pptx", testHash("2"))
+	if err := seed.SetDocumentReady(t.Context(), pptxID, "https://archive.example.com/ready.pptx"); err != nil {
+		t.Fatalf("mark pptx ready: %v", err)
+	}
+
+	extractedID := seedDocument(t, pool, termA.ID, terminal.DocumentFormatPdf, "https://example.com/extracted.pdf", testHash("5"))
+	if err := seed.SetDocumentReady(t.Context(), extractedID, "https://archive.example.com/extracted.pdf"); err != nil {
+		t.Fatalf("mark extracted candidate ready: %v", err)
+	}
+	if err := seed.SaveRawFlights(t.Context(), extractedID, nil); err != nil {
+		t.Fatalf("mark document extracted: %v", err)
+	}
+
+	// Included: two READY PDFs (backdate second to verify oldest-first ordering).
+	newerID := seedDocument(t, pool, termA.ID, terminal.DocumentFormatPdf, "https://example.com/newer.pdf", testHash("3"))
+	const newerArchive = "https://archive.example.com/newer.pdf"
+	if err := seed.SetDocumentReady(t.Context(), newerID, newerArchive); err != nil {
+		t.Fatalf("mark newer doc ready: %v", err)
+	}
+
+	olderID := seedDocument(t, pool, termB.ID, terminal.DocumentFormatPdf, "https://example.com/older.pdf", testHash("4"))
+	const olderArchive = "https://archive.example.com/older.pdf"
+	if err := seed.SetDocumentReady(t.Context(), olderID, olderArchive); err != nil {
+		t.Fatalf("mark older doc ready: %v", err)
+	}
+	if _, err := pool.Exec(t.Context(), "UPDATE terminal_documents SET discovered_at = NOW() - INTERVAL '1 hour' WHERE id = $1;", olderID); err != nil {
+		t.Fatalf("backdate older document: %v", err)
+	}
+
+	got, err := adapter.GetReadyDocuments(t.Context())
+	if err != nil {
+		t.Fatalf("GetReadyDocuments() unexpected error: %v", err)
+	}
+
+	want := []terminal.DocumentWithTerminal{
+		{
+			Document: terminal.Document{
+				ID:         olderID,
+				TerminalID: termB.ID,
+				Type:       terminal.DocumentTypeSchedule72h,
+				Format:     terminal.DocumentFormatPdf,
+				SourceURL:  "https://example.com/older.pdf",
+				Hash:       testHash("4"),
+				ArchiveURL: olderArchive,
+				Status:     terminal.DocumentStatusReady,
+			},
+			Terminal: termB,
+		},
+		{
+			Document: terminal.Document{
+				ID:         newerID,
+				TerminalID: termA.ID,
+				Type:       terminal.DocumentTypeSchedule72h,
+				Format:     terminal.DocumentFormatPdf,
+				SourceURL:  "https://example.com/newer.pdf",
+				Hash:       testHash("3"),
+				ArchiveURL: newerArchive,
+				Status:     terminal.DocumentStatusReady,
+			},
+			Terminal: termA,
+		},
+	}
+
+	if diff := cmp.Diff(want, got, cmpopts.IgnoreFields(terminal.Document{}, "DiscoveredAt")); diff != "" {
+		t.Errorf("GetReadyDocuments() mismatch (-want +got):\n%s", diff)
+	}
+	assertSpan(t, recorder, store.PostgresAdapterName+".GetReadyDocuments", codes.Unset)
+}
+
+func TestPostgres_SaveRawFlights_Success(t *testing.T) {
+	twoFlights := []terminal.RawFlight{
+		{
+			Date:         strPtr("26 DEC 2026"),
+			RollCall:     strPtr("0630L"),
+			Destinations: []string{"HICKAM AFB, HI", "YOKOTA AB, JP"},
+			Seats:        strPtr("45T"),
+			Remarks:      []string{"**PATRIOT EXPRESS**"},
+		},
+		{
+			Date:         strPtr("27 DEC 2026"),
+			RollCall:     nil,
+			Destinations: []string{"JB ELMENDORF-RICHARDSON, AK"},
+			Seats:        strPtr("0F"),
+			Remarks:      nil,
+		},
+	}
+
+	tests := []struct {
+		name  string
+		input []terminal.RawFlight
+		want  []terminal.RawFlight
+	}{
+		{
+			name:  "persists raw flights and transitions document to extracted",
+			input: twoFlights,
+			want:  twoFlights,
+		},
+		{
+			name: "coerces nil destinations to empty slice",
+			input: []terminal.RawFlight{
+				{
+					Date:         strPtr("28 DEC 2026"),
+					Destinations: nil,
+				},
+			},
+			want: []terminal.RawFlight{
+				{
+					Date:         strPtr("28 DEC 2026"),
+					Destinations: []string{},
+				},
+			},
+		},
+		{
+			name:  "marks document extracted when zero flights are extracted",
+			input: []terminal.RawFlight{},
+			want:  nil,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			pool, recorder, adapter := newTestAdapter(t)
+			term := seedTerminal(t, pool, "Travis AFB", "https://example.com/travis")
+			docID := seedDocument(t, pool, term.ID, terminal.DocumentFormatPdf, "https://example.com/travis-72h.pdf", testHash("6"))
+			if err := newSeedAdapter(pool).SetDocumentReady(t.Context(), docID, "https://archive.example.com/travis-72h.pdf"); err != nil {
+				t.Fatalf("seed ready document: %v", err)
+			}
+
+			if err := adapter.SaveRawFlights(t.Context(), docID, tc.input); err != nil {
+				t.Fatalf("SaveRawFlights() unexpected error: %v", err)
+			}
+
+			var status dbgen.DocumentStatus
+			if err := pool.QueryRow(t.Context(), "SELECT status FROM terminal_documents WHERE id = $1;", docID).Scan(&status); err != nil {
+				t.Fatalf("query document status: %v", err)
+			}
+			if status != dbgen.DocumentStatusEXTRACTED {
+				t.Errorf("document status = %q, want %q", status, dbgen.DocumentStatusEXTRACTED)
+			}
+
+			rows, err := pool.Query(
+				t.Context(),
+				"SELECT document_id, date, roll_call, destinations, seats, remarks FROM raw_flights WHERE document_id = $1 ORDER BY id ASC;",
+				docID,
+			)
+			if err != nil {
+				t.Fatalf("query raw_flights: %v", err)
+			}
+			defer rows.Close()
+
+			var gotFlights []terminal.RawFlight
+			for rows.Next() {
+				var (
+					gotDocID int32
+					f        terminal.RawFlight
+				)
+				if err := rows.Scan(&gotDocID, &f.Date, &f.RollCall, &f.Destinations, &f.Seats, &f.Remarks); err != nil {
+					t.Fatalf("scan raw_flight: %v", err)
+				}
+				if gotDocID != docID {
+					t.Errorf("raw_flight document_id = %d, want %d", gotDocID, docID)
+				}
+				gotFlights = append(gotFlights, f)
+			}
+			if err := rows.Err(); err != nil {
+				t.Fatalf("iterate raw_flights: %v", err)
+			}
+
+			if diff := cmp.Diff(tc.want, gotFlights); diff != "" {
+				t.Errorf("stored raw_flights mismatch (-want +got):\n%s", diff)
+			}
+
+			assertSpan(t, recorder, store.PostgresAdapterName+".SaveRawFlights", codes.Unset)
+		})
+	}
+}
+
+func TestPostgres_SaveRawFlights_Error(t *testing.T) {
+	pool, _, _ := newTestAdapter(t)
+	term := seedTerminal(t, pool, "BWI Terminal", "https://example.com/bwi")
+
+	pendingID := seedDocument(t, pool, term.ID, terminal.DocumentFormatPdf, "https://example.com/pending.pdf", testHash("8"))
+	extractedID := seedDocument(t, pool, term.ID, terminal.DocumentFormatPdf, "https://example.com/extracted.pdf", testHash("9"))
+	if err := newSeedAdapter(pool).SetDocumentReady(t.Context(), extractedID, "https://archive.example.com/extracted.pdf"); err != nil {
+		t.Fatalf("seed ready document: %v", err)
+	}
+	if err := newSeedAdapter(pool).SaveRawFlights(t.Context(), extractedID, nil); err != nil {
+		t.Fatalf("seed extracted document: %v", err)
+	}
+
+	tests := []struct {
+		name    string
+		docID   int32
+		wantErr error
+	}{
+		{
+			name:    "pending document",
+			docID:   pendingID,
+			wantErr: store.ErrDocumentNotReady,
+		},
+		{
+			name:    "already extracted document",
+			docID:   extractedID,
+			wantErr: store.ErrDocumentNotReady,
+		},
+		{
+			name:    "missing document",
+			docID:   999999,
+			wantErr: store.ErrDocumentNotReady,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			recorder, tracer := telemetrytest.SetupTracer(t)
+			adapter := store.NewPostgresAdapter(pool, tracer)
+
+			err := adapter.SaveRawFlights(t.Context(), tc.docID, []terminal.RawFlight{
+				{Destinations: []string{"DOVER AFB, DE"}},
+			})
+			if !errors.Is(err, tc.wantErr) {
+				t.Errorf("SaveRawFlights(%d) error = %v, want %v", tc.docID, err, tc.wantErr)
+			}
+
+			var count int
+			if err := pool.QueryRow(t.Context(), "SELECT COUNT(*) FROM raw_flights WHERE document_id = $1;", tc.docID).Scan(&count); err != nil {
+				t.Fatalf("count raw_flights: %v", err)
+			}
+			if count != 0 {
+				t.Errorf("raw_flights count for doc %d = %d, want 0", tc.docID, count)
+			}
+
+			assertSpan(t, recorder, store.PostgresAdapterName+".SaveRawFlights", codes.Error)
+		})
+	}
+}

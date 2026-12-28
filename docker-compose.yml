@@ -46,6 +46,10 @@ services:
       - SCRAPER_MAX_JITTER
       - SCRAPER_BURST_BACKOFF_FACTOR
 
+      - GEMINI_API_KEY
+      - EXTRACT_INTERVAL
+      - EXTRACT_MAX_CONCURRENCY
+
       - DATABASE_URI=postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
 
       - AWS_ACCESS_KEY_ID
