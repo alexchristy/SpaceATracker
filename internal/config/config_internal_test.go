@@ -281,19 +281,30 @@ func Test_parse(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			name: "missing extract options populate default values",
+			name: "missing extract interval populates default value",
 			mutate: func(opts *env.Options) {
 				delete(opts.Environment, "EXTRACT_INTERVAL")
+			},
+			wantErr: false,
+			validate: func(t *testing.T, cfg Config) {
+				t.Helper()
+				want := 5 * time.Minute
+				if cfg.ExtractInterval != want {
+					t.Errorf("ExtractInterval = %v, want %v", cfg.ExtractInterval, want)
+				}
+			},
+		},
+		{
+			name: "missing extract max concurrency populates default value",
+			mutate: func(opts *env.Options) {
 				delete(opts.Environment, "EXTRACT_MAX_CONCURRENCY")
 			},
 			wantErr: false,
 			validate: func(t *testing.T, cfg Config) {
 				t.Helper()
-				if cfg.ExtractInterval != 5*time.Minute {
-					t.Errorf("ExtractInterval = %v, want 5m", cfg.ExtractInterval)
-				}
-				if cfg.ExtractMaxConcurrency != 3 {
-					t.Errorf("ExtractMaxConcurrency = %d, want 3", cfg.ExtractMaxConcurrency)
+				const want = 3
+				if cfg.ExtractMaxConcurrency != want {
+					t.Errorf("ExtractMaxConcurrency = %d, want %d", cfg.ExtractMaxConcurrency, want)
 				}
 			},
 		},

@@ -411,55 +411,111 @@ func TestS3Client_DownloadFile_Error(t *testing.T) {
 	}
 }
 
-func TestS3Client_ObjectKeyFromURL(t *testing.T) {
+func TestS3Client_ObjectKeyFromURL_Success(t *testing.T) {
 	t.Parallel()
 
-	t.Run("round-trips PublicObjectLocation keys", func(t *testing.T) {
-		t.Parallel()
+	tests := []struct {
+		name     string
+		endpoint string
+		bucket   string
+		wantKey  string
+	}{
+		{
+			name:     "simple object key",
+			endpoint: "https://t3.storage.dev",
+			bucket:   "spacea-bucket",
+			wantKey:  "doc.pdf",
+		},
+		{
+			name:     "nested object key",
+			endpoint: "https://t3.storage.dev",
+			bucket:   "spacea-bucket",
+			wantKey:  "schedules/2026/doc.pdf",
+		},
+		{
+			name:     "key with spaces round-trips percent encoding",
+			endpoint: "https://t3.storage.dev",
+			bucket:   "spacea-bucket",
+			wantKey:  "schedule_72h-Altus AFB Passenger Terminal-deadbeef-2026-09-16T14-30-45.123Z.pdf",
+		},
+		{
+			name:     "endpoint with explicit port",
+			endpoint: "http://storage.local:9000",
+			bucket:   "archive",
+			wantKey:  "file.pptx",
+		},
+	}
 
-		keys := []string{
-			"doc.pdf",
-			"schedules/2026/doc.pdf",
-			"schedule_72h-Altus AFB Passenger Terminal-deadbeef-2026-09-16T14-30-45.123Z.pdf",
-		}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-		c := &s3Client{BaseEndpoint: "https://t3.storage.dev"}
-		for _, wantKey := range keys {
-			archiveURL, err := c.PublicObjectLocation("spacea-bucket", wantKey)
+			c := &s3Client{BaseEndpoint: tt.endpoint}
+
+			archiveURL, err := c.PublicObjectLocation(tt.bucket, tt.wantKey)
 			if err != nil {
-				t.Fatalf("PublicObjectLocation(%q) unexpected error: %v", wantKey, err)
+				t.Fatalf("PublicObjectLocation(%q, %q) unexpected error: %v", tt.bucket, tt.wantKey, err)
 			}
 
 			gotKey, err := c.ObjectKeyFromURL(archiveURL)
 			if err != nil {
 				t.Fatalf("ObjectKeyFromURL(%q) unexpected error: %v", archiveURL, err)
 			}
-			if gotKey != wantKey {
-				t.Errorf("ObjectKeyFromURL(%q) = %q, want %q", archiveURL, gotKey, wantKey)
+			if gotKey != tt.wantKey {
+				t.Errorf("ObjectKeyFromURL(%q) = %q, want %q", archiveURL, gotKey, tt.wantKey)
 			}
-		}
-	})
+		})
+	}
+}
 
-	t.Run("rejects invalid archive URLs", func(t *testing.T) {
-		t.Parallel()
+func TestS3Client_ObjectKeyFromURL_Error(t *testing.T) {
+	t.Parallel()
 
-		invalidURLs := []string{
-			"",
-			"://malformed",
-			"/relative/path.pdf",
-			"https://my-bucket.s3.example.com",
-			"https://my-bucket.s3.example.com/",
-		}
+	tests := []struct {
+		name       string
+		archiveURL string
+		wantErr    error
+	}{
+		{
+			name:       "empty url",
+			archiveURL: "",
+			wantErr:    ErrInvalidArchiveURL,
+		},
+		{
+			name:       "malformed url",
+			archiveURL: "://malformed",
+			wantErr:    ErrInvalidArchiveURL,
+		},
+		{
+			name:       "relative path without scheme or host",
+			archiveURL: "/relative/path.pdf",
+			wantErr:    ErrInvalidArchiveURL,
+		},
+		{
+			name:       "missing path",
+			archiveURL: "https://my-bucket.s3.example.com",
+			wantErr:    ErrInvalidArchiveURL,
+		},
+		{
+			name:       "empty object key after slash",
+			archiveURL: "https://my-bucket.s3.example.com/",
+			wantErr:    ErrInvalidArchiveURL,
+		},
+	}
 
-		c := &s3Client{}
-		for _, archiveURL := range invalidURLs {
-			gotKey, err := c.ObjectKeyFromURL(archiveURL)
-			if !errors.Is(err, ErrInvalidArchiveURL) {
-				t.Errorf("ObjectKeyFromURL(%q) error = %v, want %v", archiveURL, err, ErrInvalidArchiveURL)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			c := &s3Client{}
+
+			gotKey, err := c.ObjectKeyFromURL(tt.archiveURL)
+			if !errors.Is(err, tt.wantErr) {
+				t.Errorf("ObjectKeyFromURL(%q) error = %v, want %v", tt.archiveURL, err, tt.wantErr)
 			}
 			if gotKey != "" {
-				t.Errorf("ObjectKeyFromURL(%q) = %q, want empty string", archiveURL, gotKey)
+				t.Errorf("ObjectKeyFromURL(%q) = %q, want empty string on error", tt.archiveURL, gotKey)
 			}
-		}
-	})
+		})
+	}
 }

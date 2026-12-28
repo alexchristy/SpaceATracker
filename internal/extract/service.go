@@ -242,33 +242,22 @@ dispatchLoop:
 		attribute.Int64("raw_flights_extracted", extractedFlights),
 	)
 
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		if errors.Is(ctxErr, context.DeadlineExceeded) {
-			s.logger.WarnContext(
-				ctx, "extraction cycle deadline reached; remaining documents deferred to next cycle",
-				slog.Int("dispatched_documents", dispatched),
-				slog.Int("ready_documents", len(docs)),
-				slog.Int64("succeeded_documents", succeeded),
-				slog.Int64("failed_documents", failed),
-			)
-		} else {
-			s.logger.InfoContext(
-				ctx, "extraction cycle canceled",
-				slog.Any("error", ctxErr),
-				slog.Int("dispatched_documents", dispatched),
-				slog.Int("ready_documents", len(docs)),
-			)
-		}
-		return nil
-	}
-
-	s.logger.InfoContext(
-		ctx, "flight extraction cycle finished",
+	cycleLogger := s.logger.With(
 		slog.Int("ready_documents", len(docs)),
+		slog.Int("dispatched_documents", dispatched),
 		slog.Int64("succeeded_documents", succeeded),
 		slog.Int64("failed_documents", failed),
 		slog.Int64("raw_flights_extracted", extractedFlights),
 	)
+
+	switch ctxErr := ctx.Err(); {
+	case errors.Is(ctxErr, context.DeadlineExceeded):
+		cycleLogger.WarnContext(ctx, "extraction cycle deadline reached; remaining documents deferred to next cycle")
+	case ctxErr != nil:
+		cycleLogger.InfoContext(ctx, "extraction cycle canceled", slog.Any("error", ctxErr))
+	default:
+		cycleLogger.InfoContext(ctx, "flight extraction cycle finished")
+	}
 
 	return nil
 }
